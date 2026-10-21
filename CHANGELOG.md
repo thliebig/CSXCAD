@@ -71,6 +71,8 @@ there are unreleased changes. It becomes the next release entry.
   coordinates (`CoordSystem=1`) were tested as if the mesh were Cartesian,
   so the geometry came out wrong; the XML they wrote, and with it a file read
   back, was right.
+- `searchBinary.m` finds binaries on the `PATH`; it joined directory and name
+  without a separator.
 
 ### Build
 
