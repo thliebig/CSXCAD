@@ -240,10 +240,14 @@ An application building on the viewer adds these kinds of things:
     :members:
 
 .. autoclass:: CSXCAD.Viewer.Figures.ViewFigure
+    :members:
+
+.. autofunction:: CSXCAD.Viewer.Figures.PlainLabel
+
+.. autofunction:: CSXCAD.Viewer.Figures.ParseRange
 
 .. automodule:: CSXCAD.Viewer.Files
     :members: FileItem, ReadFile, FileUnit, LENGTH_UNIT, DIRECTION
-    :members:
 
 .. automodule:: CSXCAD.Viewer.Actions
     :members: Action
