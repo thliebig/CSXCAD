@@ -902,6 +902,27 @@ class TestViewerOutput(unittest.TestCase):
         self.assertIsNone(v._band)
         self.assertAlmostEqual(v.GetCamera()['parallel_scale'], scale * 150 / 300)
 
+    def test_pan_2d(self):
+        # the middle button drags the scene along with the mouse, along any axis
+        from CSXCAD.Viewer import Viewer
+        for view in ('+x', '-x', '+y', '-y', '+z', '-z'):
+            v = Viewer(_Structure(), size=(400, 300), view=view)
+            iren = _Interactive(v, (400, 300))
+            v.SetMode2D(True)
+            ren = v._renderer
+            ren.SetWorldPoint(*v.GetCamera()['focal_point'], 1)
+            ren.WorldToDisplay()
+            ren.SetDisplayPoint(200, 150, ren.GetDisplayPoint()[2])
+            ren.DisplayToWorld()
+            w = np.array(ren.GetWorldPoint())
+            for name, x, y in (('MiddleButtonPressEvent', 200, 150), ('MouseMoveEvent', 230, 170),
+                               ('MouseMoveEvent', 260, 190), ('MiddleButtonReleaseEvent', 260, 190)):
+                iren.SetEventInformation(x, y, 0, 0)
+                iren.InvokeEvent(name)
+            ren.SetWorldPoint(*(w[:3] / w[3]), 1)
+            ren.WorldToDisplay()
+            np.testing.assert_allclose(ren.GetDisplayPoint()[:2], (260, 190), atol=0.5, err_msg=view)
+
     def test_focus_at_cursor(self):
         from CSXCAD.Viewer import Viewer
         v = Viewer(_Structure(), size=(400, 300), view='+z')

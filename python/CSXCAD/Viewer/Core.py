@@ -740,7 +740,14 @@ class Viewer:
     def _OnBandMove(self, style, event):
         start = self._band_start
         if start is None:
-            style.OnMouseMove()   # pan and the like
+            if style.GetInteraction() == style.PANNING:
+                # the style pans along world x/y, right only for a view along
+                # z; pan within the view plane instead
+                (x0, y0), (x, y) = self._iren.GetLastEventPosition(), self._iren.GetEventPosition()
+                w, h = self.GetSize()
+                self.Pan((x - x0) / max(1, w), (y - y0) / max(1, h))
+            else:
+                style.OnMouseMove()   # zoom with the right button
             return
         x, y = self._iren.GetEventPosition()
         if self._band is None:
