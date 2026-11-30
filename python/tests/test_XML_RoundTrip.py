@@ -509,6 +509,32 @@ class TestXMLRoundTrip(unittest.TestCase):
         np.testing.assert_array_almost_equal(g2.GetLines('y'), [-5.0, 5.0])
         np.testing.assert_array_almost_equal(g2.GetLines('z'), [0.0, 2.0])
 
+    def test_numbers_exact(self):
+        # every number reads back as the same double: a box placed on computed
+        # mesh lines (as an NF2FF box is) stays on them, and a frequency keeps
+        # all its digits; plain numbers stay short in the file
+        lines = np.linspace(-100, 100, 43)          # e.g. -90.47619047619048, 16 digits
+        grid = self.csx.GetGrid()
+        for d in 'xyz':
+            grid.SetLines(d, lines)
+        self.csx.AddMetal('m').AddBox([lines[2], lines[3], 0.1], [lines[-3], 1 / 3., 2.4e-3])
+        exc = self.csx.AddExcitation('exc', 0, [1.0, 0.0, 0.0], delay=1.234567891234e-9)
+        exc.SetFrequency(2.45678912345e9)
+        probe = self.csx.AddProbe('probe', 0, weight=-1 / 3.)
+        probe.AddBox([0, 0, 0], [1, 1, 1])
+        csx2 = self._roundtrip()
+        np.testing.assert_array_equal(csx2.GetGrid().GetLines('x'), lines)
+        box = self._prop(csx2, 'm').GetPrimitive(0)
+        np.testing.assert_array_equal(box.GetStart(), [lines[2], lines[3], 0.1])
+        np.testing.assert_array_equal(box.GetStop(), [lines[-3], 1 / 3., 2.4e-3])
+        exc2 = self._prop(csx2, 'exc')
+        self.assertEqual((exc2.GetFrequency(), exc2.GetDelay()), (2.45678912345e9, 1.234567891234e-9))
+        self.assertEqual(self._prop(csx2, 'probe').GetWeighting(), -1 / 3.)
+        with open(self.fn) as f:
+            xml = f.read()
+        self.assertIn('Z="0.1"', xml)
+        self.assertIn('Z="0.0024"', xml)
+
     # ==================================================================
     # Primitive transform — RotateAxis
     # ==================================================================

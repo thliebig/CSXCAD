@@ -322,7 +322,7 @@ bool CSRectGrid::Write2XML(TiXmlNode &root, bool sorted)
 	UNUSED(sorted); // the lines are always sorted
 	TiXmlElement grid("RectilinearGrid");
 
-	grid.SetDoubleAttribute("DeltaUnit",dDeltaUnit);
+	grid.SetAttribute("DeltaUnit", Double2String(dDeltaUnit).c_str());
 	grid.SetAttribute("CoordSystem",(int)this->GetMeshType());
 
 	TiXmlElement XLines("XLines");

@@ -34,20 +34,14 @@ bool ReadTerm(ParameterScalar &PS, TiXmlElement &elem, const char* attr, double 
 
 void WriteTerm(ParameterScalar &PS, TiXmlElement &elem, const char* attr, bool mode, bool scientific)
 {
+	(void)scientific;   // the value as it reads back exactly, see Double2String()
 	if (PS.GetMode() && mode)
 		elem.SetAttribute(attr,PS.GetString().c_str());
 	else
 	{
 		if (std::isnan(PS.GetValue()))
 			return;
-		if (scientific)
-		{
-			char doubleVal[50];
-			sprintf(doubleVal,"%e",PS.GetValue());
-			elem.SetAttribute(attr,doubleVal);
-		}
-		else
-			elem.SetDoubleAttribute(attr,PS.GetValue());
+		elem.SetAttribute(attr,Double2String(PS.GetValue()).c_str());
 	}
 }
 
@@ -91,9 +85,8 @@ void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, std::string attr
 
 void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, const char* attr, bool mode, bool sci, const char delimiter)
 {
+	(void)sci;   // the values as they read back exactly, see Double2String()
 	std::stringstream ss;
-	if (sci)
-		ss << std::scientific;
 	for (int i=0;i<3;++i)
 	{
 		if (PS[i].GetMode() && mode)
@@ -101,7 +94,7 @@ void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, const char* attr
 		else if (std::isnan(PS[i].GetValue()))
 			ss << "NAN" << std::endl;
 		else
-			ss << PS[i].GetValue();
+			ss << Double2String(PS[i].GetValue());
 		if (i<2)
 			ss << delimiter;
 	}
@@ -149,7 +142,7 @@ bool Parameter::Write2XML(TiXmlNode& root)
 	if (elem==NULL) return false;
 	elem->SetAttribute("name",sName.c_str());
 	elem->SetAttribute("Sweep",bSweep);
-	elem->SetDoubleAttribute("value",dValue);
+	elem->SetAttribute("value", Double2String(dValue).c_str());
 	if (Type==Const) root.LinkEndChild(elem);
 	return true;
 }
@@ -245,9 +238,9 @@ bool LinearParameter::Write2XML(TiXmlNode& root)
 	TiXmlElement para("Parameter");
 	para.SetAttribute("Type","Linear");
 	Parameter::Write2XML(para);
-	para.SetDoubleAttribute("min",dMin);
-	para.SetDoubleAttribute("max",dMax);
-	para.SetDoubleAttribute("step",dStep);
+	para.SetAttribute("min", Double2String(dMin).c_str());
+	para.SetAttribute("max", Double2String(dMax).c_str());
+	para.SetAttribute("step", Double2String(dStep).c_str());
 	root.InsertEndChild(para);
 	return true;
 }
