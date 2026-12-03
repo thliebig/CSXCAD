@@ -69,6 +69,7 @@ _VIEW_DIRS = {
 _VIEW_ALIASES = {'xy': '+z', 'yz': '+x', 'xz': '-y', 'iso': 'iso_z'}
 
 FAST_PEELS = 2
+CAMERA_VIEW_ANGLE = 30.0   # degrees, of a new VTK camera
 FAST_BUDGET = 0.040   # s, adaptive budget of a full-quality render
 WHEEL_SETTLE_MS = 200
 # cursor shapes of vtkRenderWindow.h
@@ -987,9 +988,9 @@ class Viewer:
         """ GetStateAsPython()
 
         A snippet to paste into a script: the ``view = dict(...)`` literal of
-        everything that differs from the defaults (size and camera always),
-        plus the property setter calls for every colour, opacity, visibility
-        or render mode changed since loading.
+        everything that differs from the defaults (the camera always, for the
+        exact view), plus the property setter calls for every colour,
+        opacity, visibility or render mode changed since loading.
         """
         st = self.GetState()
         lines = ['view = dict(']
@@ -997,8 +998,10 @@ class Viewer:
             if key == 'version' or key in ViewState.CAMERA_STEPS:
                 continue
             val = st[key]
-            if key not in ('size', 'camera') and ViewState.ToJSON(default) == val:
+            if key != 'camera' and _Round(ViewState.ToJSON(default)) == _Round(val):
                 continue
+            if key == 'camera':
+                val = _CameraDiff(val)
             if key == 'grid':
                 val = self._GridDiff(val)
             if key == 'items':
@@ -1045,7 +1048,7 @@ class Viewer:
         planes = {k: v for k, v in grid['planes'].items() if v != d['planes'][k]}
         if planes:
             out['planes'] = planes
-        return out
+        return False if out == {'visible': False} else out
 
     # -- simple settings
     def SetSize(self, size, render=True):
@@ -1805,7 +1808,7 @@ class Viewer:
         ``visible``, ``color``, ``opacity`` (0..1), ``planes`` (per direction
         ``'x'``/``'y'``/``'z'``: ``visible``, ``index`` or ``position``),
         ``outline``, ``quality`` (None, ``'size'``, ``'ratio'``) and
-        ``quality_threshold``.
+        ``quality_threshold``. True or False only shows or hides it.
 
         Returns
         -------
@@ -1816,8 +1819,9 @@ class Viewer:
         Examples
         --------
         >>> viewer.SetGrid(planes={'z': dict(position=1.6)}, opacity=0.5)
+        >>> viewer.SetGrid(False)   # no mesh grid
         """
-        upd = dict(grid or {})
+        upd = dict(visible=grid) if isinstance(grid, bool) else dict(grid or {})
         upd.update(kw)
         self._s['grid'] = ViewState.MergeGrid(self._s['grid'], upd)
         info = self._RebuildGrid()
@@ -3199,6 +3203,17 @@ def _Target(t):
     if isinstance(t, list) and len(t) == 6 and all(isinstance(v, (int, float)) for v in t):
         return tuple(t)
     return t
+
+
+def _CameraDiff(camera):
+    """ The camera without what a new one has anyway: the default view angle
+    and, in perspective, the scale of the parallel projection. """
+    out = {k: camera[k] for k in ('position', 'focal_point', 'view_up')}
+    if camera['view_angle'] != CAMERA_VIEW_ANGLE:
+        out['view_angle'] = camera['view_angle']
+    if camera['parallel_projection']:
+        out.update(parallel_scale=camera['parallel_scale'], parallel_projection=True)
+    return out
 
 
 def _Tuples(v):

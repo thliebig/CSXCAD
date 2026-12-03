@@ -144,8 +144,8 @@ KEY_HELP = {
     'interactive_quality': '"auto", "full" or "fast" while the view moves (GUI)',
     'axes': 'show the axes marker',
     'labels': 'show the property names with leaders to their properties',
-    'grid': 'mesh grid (partial dicts merge): {visible, color, opacity, outline, quality: null|"size"|"ratio", '
-            'quality_threshold, planes: {"x"|"y"|"z": {visible, index or position}}}',
+    'grid': 'mesh grid, true|false or (partial dicts merge) {visible, color, opacity, outline, '
+            'quality: null|"size"|"ratio", quality_threshold, planes: {"x"|"y"|"z": {visible, index or position}}}',
     'clip': 'section plane {normal: "x"|"y"|"z"|[nx, ny, nz], position, invert}, keeps the side below '
             '(invert: above); null: off',
     'isolate': 'show only these properties (a name or a list); "type:Metal" for all of a type '

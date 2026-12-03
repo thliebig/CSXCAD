@@ -242,6 +242,14 @@ class TestViewerState(unittest.TestCase):
             Viewer(csx, colour='red')
         with self.assertRaises(ValueError):
             v.SetState(grid=dict(plane={}))
+        # True/False only shows or hides the grid, keeping the rest of it
+        v3 = Viewer(csx, grid=False)
+        self.assertFalse(v3.GetState()['grid']['visible'])
+        self.assertIn('grid=False,', v3.GetStateAsPython())
+        v3.SetGrid(True)
+        self.assertTrue(v3.GetState()['grid']['visible'])
+        v.SetState(grid=False)
+        self.assertEqual(v.GetState()['grid'], dict(st['grid'], visible=False))
 
     def test_camera_steps(self):
         # view, azimuth, elevation and focus as view state keys: applied in
@@ -262,6 +270,19 @@ class TestViewerState(unittest.TestCase):
         st = v.GetState()
         self.assertEqual((st['view'], st['azimuth'], st['elevation'], st['focus']), (None, None, None, None))
         self.assertEqual(Viewer(_Structure(), **st).GetCamera(), v.GetCamera())
+        # the Python snippet leaves the defaults out (size, the view angle
+        # and, in perspective, the parallel scale), yet gives the same view
+        snippet = v.GetStateAsPython()
+        for default in ('size=', 'view_angle', 'parallel_scale', 'parallel_projection'):
+            self.assertNotIn(default, snippet)
+        ns = {}
+        exec(snippet, ns)
+        np.testing.assert_allclose(np.concatenate([Viewer(_Structure(), **ns['view']).GetCamera()[k]
+                                                   for k in ('position', 'focal_point', 'view_up')]),
+                                   np.concatenate([v.GetCamera()[k] for k in ('position', 'focal_point', 'view_up')]),
+                                   rtol=1e-5)
+        v.SetParallelProjection(True)
+        self.assertIn("'parallel_projection': True", v.GetStateAsPython())
         # focus: on the patch's via (its primitive 1, a JSON list), seen from +z
         whole = Viewer(_Structure(), view='+z').GetCamera()
         cam = Viewer(_Structure(), view='+z', focus=['patch', 1]).GetCamera()
