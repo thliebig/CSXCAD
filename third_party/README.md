@@ -32,3 +32,10 @@ b1ff376e83eb49c0127b039b3684eccdf9a60694, `community/tinyxml/`):
 
 Only `tinyxml.cpp`, `tinyxml.h`, `tinyxmlerror.cpp` and `tinyxmlparser.cpp`
 are kept: with `TIXML_USE_STL` the `tinystr` string class is not used.
+
+## HDF5 and zlib
+
+Not copied here: the wheel CI builds them from pinned release archives
+(`.github/scripts/build_wheel_deps.py`) and links them statically.
+`licenses/` holds their licence texts for the wheels, from HDF5 2.2.0 and
+zlib 1.3.2; bump them together with the versions in that script.

@@ -23,6 +23,9 @@ license-files = [
     "third_party/fparser/lgpl.txt",
     "third_party/fparser/gpl.txt",
     "third_party/tinyxml/LICENSE.txt",
+    # linked statically into the wheels
+    "third_party/licenses/hdf5-LICENSE.txt",
+    "third_party/licenses/zlib-LICENSE.txt",
 ]
 requires-python = ">=3.10"
 dependencies = [
@@ -75,6 +78,37 @@ sdist.exclude = [
 
 [tool.scikit-build.cmake.define]
 CSXCAD_BUNDLED = "ON"
+
+# The wheels (.github/workflows/wheels.yml). HDF5 and zlib are built static
+# into a prefix first (.github/scripts/build_wheel_deps.py), so that the
+# wheel carries no libhdf5 that could clash with h5py's.
+[tool.cibuildwheel]
+build = "cp3*"
+# Python 3.10 on Windows ARM64 was experimental only; numpy has no wheel
+skip = ["cp3*t-*", "*-manylinux_i686", "*-musllinux_i686", "*-win32", "cp310-win_arm64"]
+archs = ["native"]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+build-verbosity = 1
+# h5py/scipy are optional for the tests; not every platform has wheels
+before-test = "python -m pip install --only-binary=:all: h5py scipy || echo no h5py/scipy wheels: their tests are skipped"
+test-command = "python -m unittest discover -s {project}/python/tests -t {project}/python/tests"
+
+[tool.cibuildwheel.linux]
+before-all = "/opt/python/cp312-cp312/bin/python {project}/.github/scripts/build_wheel_deps.py /opt/csxcad-deps"
+environment = { CMAKE_PREFIX_PATH = "/opt/csxcad-deps", SKBUILD_CMAKE_DEFINE = "HDF5_USE_STATIC_LIBRARIES=ON;ZLIB_USE_STATIC_LIBS=ON" }
+environment-pass = ["SETUPTOOLS_SCM_OVERRIDES_FOR_CSXCAD"]
+
+[tool.cibuildwheel.macos]
+before-all = "python3 {project}/.github/scripts/build_wheel_deps.py /tmp/csxcad-deps"
+environment = { CMAKE_PREFIX_PATH = "/tmp/csxcad-deps", MACOSX_DEPLOYMENT_TARGET = "11.0", SKBUILD_CMAKE_DEFINE = "HDF5_USE_STATIC_LIBRARIES=ON;ZLIB_USE_STATIC_LIBS=ON" }
+
+[tool.cibuildwheel.windows]
+before-all = "python {project}/.github/scripts/build_wheel_deps.py C:/csxcad-deps"
+environment = { CMAKE_PREFIX_PATH = "C:/csxcad-deps", SKBUILD_CMAKE_DEFINE = "HDF5_USE_STATIC_LIBRARIES=ON;ZLIB_USE_STATIC_LIBS=ON" }
+# bundle the C++ runtime (msvcp140), but leave our DLLs where they are,
+# under their names: openEMS links them from CSXCAD/lib
+repair-wheel-command = 'delvewheel repair --no-dll "CSXCAD.dll;csxcad_fparser.dll;csxcad_tinyxml.dll" --no-mangle "msvcp140.dll" -w {dest_dir} {wheel}'
 
 [tool.setuptools_scm]
 version_scheme = "no-guess-dev"

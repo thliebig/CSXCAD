@@ -1,0 +1,113 @@
+name: "Wheels"
+
+# Python wheels of the self-contained package (pyproject.toml in the
+# repository root, settings under [tool.cibuildwheel] there).
+#
+# - every push and pull request: one wheel, built and tested
+# - a release tag (vX.Y.Z, vX.Y.Z-alphaN, -betaN, -rcN), a manual run or a
+#   push to CI_testing: all wheels and the sdist
+# - a release tag then uploads to PyPI after approval in the "pypi"
+#   environment; a manual run can upload to TestPyPI instead (dry run)
+
+on:
+  push:
+    branches:
+        - '**'
+    tags:
+        - 'v*'
+  pull_request:
+    branches:
+        - '**'
+  workflow_dispatch:
+    inputs:
+      testpypi:
+        description: "Upload to TestPyPI (dry run of the release upload)"
+        type: boolean
+        default: false
+
+env:
+  # PyPI refuses local versions (+g<hash>); release tags have none anyway
+  SETUPTOOLS_SCM_OVERRIDES_FOR_CSXCAD: '{local_scheme = "no-local-version"}'
+
+jobs:
+  quick:
+    name: "One wheel (Linux x86_64)"
+    if: (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/CI_testing') || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # the version comes from the tags
+      - uses: pypa/cibuildwheel@v4.3.5
+        env:
+          CIBW_BUILD: cp314-manylinux_x86_64
+
+  sdist:
+    name: "sdist"
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/CI_testing'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: pipx run build --sdist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  wheels:
+    name: "Wheels ${{ matrix.os }}"
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/CI_testing'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest     # manylinux + musllinux x86_64
+          - ubuntu-24.04-arm  # manylinux + musllinux aarch64
+          - macos-latest      # arm64
+          - macos-15-intel    # x86_64
+          - windows-latest    # x64
+          - windows-11-arm    # ARM64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pypa/cibuildwheel@v4.3.5
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  testpypi:
+    name: "Upload to TestPyPI"
+    needs: [sdist, wheels]
+    if: github.event_name == 'workflow_dispatch' && inputs.testpypi
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    name: "Upload to PyPI"
+    needs: [sdist, wheels]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi  # waits for approval
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

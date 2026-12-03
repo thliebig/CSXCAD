@@ -93,6 +93,10 @@ if(CSXCAD_BUNDLED)
     set(CMAKE_INSTALL_RPATH "\$ORIGIN")
   endif()
   set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # a static HDF5 linked in stays private: h5py brings its own
+    string(APPEND CMAKE_SHARED_LINKER_FLAGS " -Wl,--exclude-libs,ALL")
+  endif()
 endif()
 
 # Set locations of CMake modules
