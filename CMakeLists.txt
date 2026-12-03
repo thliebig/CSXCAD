@@ -30,6 +30,21 @@ IF(EXISTS ${PROJECT_SOURCE_DIR}/localConfig.cmake)
    include(${PROJECT_SOURCE_DIR}/localConfig.cmake)
 ENDIF()
 
+# The self-contained Python package (pyproject.toml in this directory, for
+# wheels): fparser and TinyXML from third_party/, the Cython modules, and
+# everything installed below the package directory CSXCAD/, which is a
+# prefix of its own (lib/, include/).
+option(CSXCAD_BUNDLED "Build the self-contained Python package" OFF)
+if(CSXCAD_BUNDLED)
+  set(CSXCAD_INSTALL_BINDIR CSXCAD/lib)
+  set(CSXCAD_INSTALL_LIBDIR CSXCAD/lib)
+  set(CSXCAD_INSTALL_INCLUDEDIR CSXCAD/include)
+else()
+  set(CSXCAD_INSTALL_BINDIR bin)
+  set(CSXCAD_INSTALL_LIBDIR lib${LIB_SUFFIX})
+  set(CSXCAD_INSTALL_INCLUDEDIR include)
+endif()
+
 # add git revision
 IF(EXISTS ${PROJECT_SOURCE_DIR}/.git )
   FIND_PACKAGE(Git)
@@ -69,10 +84,25 @@ if(UNIX AND ENABLE_RPATH)
   set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
   set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 endif()
+if(CSXCAD_BUNDLED)
+  # relative to the library itself: the package directory moves with the wheel
+  if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@loader_path")
+    set(CMAKE_INSTALL_NAME_DIR "@rpath")
+  else()
+    set(CMAKE_INSTALL_RPATH "\$ORIGIN")
+  endif()
+  set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+endif()
 
 # Set locations of CMake modules
 SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CSXCAD_SOURCE_DIR}/cmake/Modules/")
 
+if(CSXCAD_BUNDLED)
+  add_subdirectory(third_party)
+  set(fparser_LIBRARIES csxcad_fparser)
+  set(TinyXML_LIBRARIES csxcad_tinyxml)
+else()
 # fparser
 # $ cmake -D FPARSER_ROOT_DIR=~/opt/openEMS .
 IF(NOT EXISTS ${FPARSER_ROOT_DIR})
@@ -103,6 +133,7 @@ message(STATUS "TinyXML_INCLUDE_DIR: ${TinyXML_INCLUDE_DIR}")
 message(STATUS "TinyXML_LIBRARY: ${TinyXML_LIBRARY}")
 
 INCLUDE_DIRECTORIES( ${TinyXML_INCLUDE_DIR} )
+endif()
 
 find_package(HDF5 COMPONENTS C HL REQUIRED)
 
@@ -126,6 +157,10 @@ if (CSXCAD_BUILD_TESTS)
   ADD_SUBDIRECTORY( tests )
 endif()
 
-INSTALL(DIRECTORY matlab DESTINATION share/CSXCAD)
+if(CSXCAD_BUNDLED)
+  add_subdirectory(python)
+else()
+  INSTALL(DIRECTORY matlab DESTINATION share/CSXCAD)
+endif()
 
 #TODO tarball, debug, release, doxygen

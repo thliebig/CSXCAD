@@ -96,6 +96,18 @@ CSXCAD_INSTALL_PATH=~/opt pip3 install ./python
 cd python/tests && python3 -m unittest
 ```
 
+The self-contained package for wheels is a second one: `pyproject.toml` in
+the repository root (scikit-build-core) sets the CMake option
+`CSXCAD_BUNDLED`, which builds libCSXCAD, fparser and TinyXML from
+`third_party/` and the Cython modules (`python/CMakeLists.txt`), all below
+the package directory. It needs no installed CSXCAD:
+
+```bash
+pip3 install .                     # in a venv, Python 3.10 or newer
+```
+
+Keep its `[project]` table in sync with the one in `python/pyproject.toml`.
+
 - Run the Python tests **from `python/tests/`**, never from `python/` or
   `python/CSXCAD/` — otherwise you import the uncompiled source instead of the
   installed extension and test nothing.

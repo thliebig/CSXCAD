@@ -5,7 +5,15 @@
 AppCSXCAD_BIN = 'AppCSXCAD'
 
 import os
-if os.name == 'nt':
+
+# The self-contained package (wheels) carries libCSXCAD and the libraries it
+# needs in lib/; built against an installed libCSXCAD, it has no lib/.
+_lib_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib')
+_BUNDLED = os.path.isdir(_lib_dir)
+
+if os.name == 'nt' and _BUNDLED:
+    os.add_dll_directory(_lib_dir)
+elif os.name == 'nt':
     _install_path = os.environ.get('CSXCAD_INSTALL_PATH', None)
     if _install_path is None:
         # openEMS is the primary user of CSXCAD, check if it has set an install path (fallback)
