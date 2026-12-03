@@ -85,8 +85,9 @@ def AddViewArguments(p):
     p.add_argument('--size', type=_Size, metavar='WxH', help='render size in pixels')
     p.add_argument('--png', metavar='OUT.png', help='write a screenshot of the view')
     p.add_argument('--views', metavar='OUT.png', help='write a contact sheet of all sides')
+    from CSXCAD.Viewer.Export import EXPORTERS
     p.add_argument('--export', nargs=2, action='append', metavar=('FMT', 'PATH'),
-                   help='export, FMT one of stl, ply, vtp, gltf, glb, svg, pdf, eps, png (repeatable)')
+                   help='export, FMT one of {} (repeatable)'.format(', '.join(EXPORTERS)))
     p.add_argument('--describe', nargs='?', const='text', choices=('text', 'json'),
                    help='print a summary: properties, tree paths, items and their settings')
     p.add_argument('--offscreen', action='store_true', help='never open a window')

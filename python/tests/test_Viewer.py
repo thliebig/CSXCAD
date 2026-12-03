@@ -543,6 +543,11 @@ class TestViewerState(unittest.TestCase):
         cuts2 = v2.AddItem(Cuts('cuts', 2), group='results')
         self.assertEqual(cuts2.hidden, {'cut 1'})
         self.assertEqual(v2.GetState()['visible'], visible)
+        # the defaults of an item name what it has
+        with self.assertRaisesRegex(KeyError, 'has no setting "m"; the settings: n, opacity'):
+            ViewItem.SetParameter(cuts2, 'm', 1)
+        with self.assertRaisesRegex(KeyError, 'has no part "cut 9"; the parts: cut 0, cut 1'):
+            ViewItem.SetPartVisible(cuts2, 'cut 9', True)
 
     def test_file_name(self):
         # a structure read from a file knows it (GUI: Reload, Save XML)
@@ -1314,7 +1319,15 @@ class TestViewerFigures(unittest.TestCase):
             v._WriteOutput(tmp)
             self.assertTrue(os.path.exists(os.path.join(tmp, 'fig_test_S-parameters.png')))
             self.assertFalse(os.path.exists(os.path.join(tmp, 'fig_test_hidden.png')))
+            # all figures, as files named after them
+            out = os.path.join(tmp, 'figures')
+            self.assertEqual(v.SaveFigures(out), [os.path.join(out, 'S-parameters.png'),
+                                                  os.path.join(out, 'hidden.png')])
+            self.assertTrue(all(os.path.isfile(f) for f in v.SaveFigures(out, prefix='x_', fmt='svg')))
         Core._OUTPUT['counts'].pop('fig_test', None)
+        # a wrong path or setting names those there are
+        with self.assertRaisesRegex(KeyError, 'unknown item path "figures/nope"; the items and figures: .*S-parameters'):
+            v.GetItemParameters('figures/nope')
 
     def test_gui(self):
         # in a subprocess, to use Qt's offscreen platform and a scratch config

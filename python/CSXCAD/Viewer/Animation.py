@@ -314,15 +314,13 @@ class AnimationClock:
             writer.SetFileName(str(path))
             writer.SetRate(int(round(self.fps)))
         else:
-            raise ValueError('unknown animation format "{}"'.format(fmt))
+            raise ValueError('unknown animation format "{}"; the formats here: {}'.format(fmt, ', '.join(ExportFormats())))
 
         was_playing = self.playing
         self.Pause()
         old_tick = self.tick
         self.Prepare(progress)
-        from vtkmodules.vtkCommonDataModel import vtkImageData
-        from vtkmodules.util.numpy_support import numpy_to_vtk
-        from CSXCAD.Viewer.Core import ImageToPNG
+        from CSXCAD.Viewer.Core import ImageToPNG, ImageToVTK
         total = N * int(loops)
         try:
             for i in range(total):
@@ -336,11 +334,7 @@ class AnimationClock:
                 elif fmt == 'gif':
                     frames.append(img)
                 else:
-                    h, w, c = img.shape
-                    data = vtkImageData()
-                    data.SetDimensions(w, h, 1)
-                    data.GetPointData().SetScalars(numpy_to_vtk(img[::-1].reshape(-1, c).copy(), deep=1))
-                    writer.SetInputData(data)
+                    writer.SetInputData(ImageToVTK(img))
                     if i == 0:
                         writer.Start()
                     writer.Write()

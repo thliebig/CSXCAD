@@ -175,6 +175,10 @@ changes that and draws it anew.
     v.SetVisible('figures/S-parameters/S21', False)
     v.Show()
 
+:meth:`~CSXCAD.Viewer.Core.Viewer.SaveFigures` writes the figures as image
+files, named after them, without a window (``openems-view --figures`` does
+this).
+
 Extending
 ^^^^^^^^^
 

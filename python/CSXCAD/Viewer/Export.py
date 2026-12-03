@@ -36,8 +36,9 @@ import numpy as np
 from vtkmodules.vtkCommonDataModel import vtkPolyData
 from vtkmodules.vtkCommonTransforms import vtkTransform
 from vtkmodules.vtkFiltersCore import vtkAppendPolyData, vtkTriangleFilter
-from vtkmodules.vtkFiltersGeneral import vtkTransformFilter
 from vtkmodules.vtkCommonCore import vtkUnsignedCharArray
+
+from CSXCAD.Viewer.Geometry import TransformPolyData
 
 EXPORTERS = {}
 
@@ -67,13 +68,7 @@ def _Scaled(pd, factor):
         return pd
     tr = vtkTransform()
     tr.Scale(factor, factor, factor)
-    flt = vtkTransformFilter()
-    flt.SetInputData(pd)
-    flt.SetTransform(tr)
-    flt.Update()
-    out = vtkPolyData()
-    out.ShallowCopy(flt.GetOutput())
-    return out
+    return TransformPolyData(pd, tr)
 
 
 def _WithLengthUnit(pd, metres):

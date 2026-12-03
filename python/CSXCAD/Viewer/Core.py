@@ -200,16 +200,21 @@ def DisplayAvailable():
         return True   # cannot check, let VTK try
 
 
-def ImageToPNG(img, filename=None):
-    """ Write an (H, W, 3|4) uint8 array as PNG; returns the bytes without a file name. """
+def ImageToVTK(img):
+    """ An (H, W, 3|4) uint8 array, top row first (as :meth:`Viewer.Capture`
+    returns it), as vtkImageData for a VTK image writer. """
     img = np.ascontiguousarray(img[::-1])
     h, w, c = img.shape
     data = vtkImageData()
     data.SetDimensions(w, h, 1)
-    arr = numpy_to_vtk(img.reshape(-1, c), deep=1)
-    data.GetPointData().SetScalars(arr)
+    data.GetPointData().SetScalars(numpy_to_vtk(img.reshape(-1, c), deep=1))
+    return data
+
+
+def ImageToPNG(img, filename=None):
+    """ Write an (H, W, 3|4) uint8 array as PNG; returns the bytes without a file name. """
     writer = vtkPNGWriter()
-    writer.SetInputData(data)
+    writer.SetInputData(ImageToVTK(img))
     if filename is None:
         writer.WriteToMemoryOn()
         writer.Write()
@@ -2414,6 +2419,32 @@ class Viewer:
         """ ``{name: ViewFigure}`` of all figures, in order. """
         return {vf.GetName(): vf for vf in self._figures.values()}
 
+    def SaveFigures(self, directory, prefix='', shown_only=False, fmt='png', **kw):
+        """ SaveFigures(directory, prefix='', shown_only=False, fmt='png', **kw)
+
+        Write the figures as image files into `directory` (created if
+        missing): ``<prefix><name>.<fmt>``, the name with every character
+        but letters, digits, ``-`` and ``_`` replaced by ``_``. `shown_only`:
+        not those hidden in the tree; `kw` go to matplotlib's ``savefig``
+        (e.g. ``dpi=150``). Returns the file names, in the order of the
+        figures.
+
+        Examples
+        --------
+        >>> viewer.SaveFigures('figures')
+        ['figures/S-Parameter.png', 'figures/Pattern.png']
+        """
+        os.makedirs(directory, exist_ok=True)
+        out = []
+        for vf in self._figures.values():
+            if shown_only and not vf.IsShown():
+                continue
+            name = ''.join(c if c.isalnum() or c in '-_' else '_' for c in vf.GetName())
+            fn = os.path.join(directory, '{}{}.{}'.format(prefix, name, fmt))
+            vf.GetFigure().savefig(fn, **kw)
+            out.append(fn)
+        return out
+
     def RaiseFigure(self, figure):
         """ RaiseFigure(figure)
 
@@ -2464,7 +2495,8 @@ class Viewer:
         if item in self._figures:
             return self._figures[item]
         if item not in self._scene.items:
-            raise KeyError('unknown item path "{}"'.format(item))
+            raise KeyError('unknown item path "{}"; the items and figures: {}'.format(
+                item, ', '.join(list(self._scene.items) + list(self._figures)) or 'none'))
         return self._scene.items[item]
 
     def GetItemParameters(self, item):
@@ -3111,10 +3143,7 @@ class Viewer:
         base = os.path.join(out, name if n == 1 else '{}_{}'.format(name, n))
         self.Screenshot(base + '_view.png')
         self.RenderViews(base + '_views.png')
-        for vf in self._figures.values():
-            if vf.IsShown():
-                fn = ''.join(c if c.isalnum() or c in '-_' else '_' for c in vf.GetName())
-                vf.GetFigure().savefig('{}_{}.png'.format(base, fn))
+        self.SaveFigures(out, prefix=os.path.basename(base) + '_', shown_only=True)
         with open(base + '_describe.json', 'w') as f:
             json.dump(self.Describe('dict'), f, indent=1)
         return self.GetState()

@@ -179,6 +179,20 @@ def ExtractCells(pd, cells):
     return out
 
 
+def FeatureEdges(pd=None):
+    """ The outline of a surface: its boundary, feature and non-manifold
+    edges (no others), uncoloured; with the input `pd`, if given. """
+    fe = vtkFeatureEdges()
+    if pd is not None:
+        fe.SetInputData(pd)
+    fe.BoundaryEdgesOn()
+    fe.FeatureEdgesOn()
+    fe.NonManifoldEdgesOn()
+    fe.ManifoldEdgesOff()
+    fe.ColoringOff()
+    return fe
+
+
 def _Signature(prop):
     """ Cheap fingerprint of the geometry of a property. """
     sig = []
@@ -281,13 +295,7 @@ class PropertyEntry:
     def EdgeActor(self):
         """ Feature-edge actor, created on first use. """
         if self.edge_actor is None and self.surf is not None:
-            fe = vtkFeatureEdges()
-            fe.SetInputData(self.surf)
-            fe.BoundaryEdgesOn()
-            fe.FeatureEdgesOn()
-            fe.NonManifoldEdgesOn()
-            fe.ManifoldEdgesOff()
-            fe.ColoringOff()
+            fe = FeatureEdges(self.surf)
             fe.SetFeatureAngle(self.scene.edge_angle)
             self._edges = fe
             self.edge_actor = self._MakeActor(fe)
@@ -1009,7 +1017,8 @@ class ViewItem:
         props; must not render. The GUI renders afterwards, a script calls
         :meth:`Render`.
         """
-        raise KeyError('item "{}" has no parameter "{}"'.format(self._name, name))
+        raise KeyError('item "{}" has no setting "{}"; the settings: {}'.format(
+            self._name, name, ', '.join([p['name'] for p in self.GetParameters() or []] + ['opacity'])))
 
     def GetDescription(self):
         """ Short text of what the item shows (e.g. its current settings),
@@ -1050,7 +1059,8 @@ class ViewItem:
     def SetPartVisible(self, part, val):
         """ Show or hide the part with the id `part` (see :meth:`GetParts`)
         and update the props; must not render. """
-        raise KeyError('item "{}" has no part "{}"'.format(self._name, part))
+        raise KeyError('item "{}" has no part "{}"; the parts: {}'.format(
+            self._name, part, ', '.join(pid for pid, _ in self.GetParts() or []) or 'none'))
 
     def GetPartVisible(self, part):
         return True
@@ -1278,13 +1288,7 @@ class Scene:
             if pd is None or len(cells) == 0:
                 continue
             g = ExtractCells(pd, cells)
-            fe = vtkFeatureEdges()
-            fe.SetInputData(g)
-            fe.BoundaryEdgesOn()
-            fe.FeatureEdgesOn()
-            fe.NonManifoldEdgesOn()
-            fe.ManifoldEdgesOff()
-            fe.ColoringOff()
+            fe = FeatureEdges(g)
             fe.Update()
             app.AddInputData(fe.GetOutput())
             if g.GetNumberOfPolys():

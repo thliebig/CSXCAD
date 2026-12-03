@@ -559,17 +559,24 @@ def _Wire(prim, cs, arc_resolution):
     return out, False
 
 
-def _ApplyMatrix(pd, matrix):
-    tr = vtkTransform()
-    tr.SetMatrix(np.asarray(matrix, dtype=np.float64).ravel())
+def TransformPolyData(pd, tr, point_data=True):
+    """ A copy of `pd` moved by the vtkTransform `tr`; without its point
+    data (normals a general transform makes wrong) if not `point_data`. """
     flt = vtkTransformFilter()
     flt.SetInputData(pd)
     flt.SetTransform(tr)
     flt.Update()
     out = vtkPolyData()
     out.ShallowCopy(flt.GetOutput())
-    out.GetPointData().Initialize()
+    if not point_data:
+        out.GetPointData().Initialize()
     return out
+
+
+def _ApplyMatrix(pd, matrix):
+    tr = vtkTransform()
+    tr.SetMatrix(np.asarray(matrix, dtype=np.float64).ravel())
+    return TransformPolyData(pd, tr, point_data=False)
 
 
 def _PrimCS(prim, default_cs):
