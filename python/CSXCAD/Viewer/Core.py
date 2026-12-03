@@ -2576,7 +2576,13 @@ class Viewer:
             self._TreeChanged()
 
     def _ApplyItemParameters(self, item, params):
+        current = None
         for name, value in params.items():
+            if current is None:
+                current = {q['name']: ViewState.ToJSON(q['value']) for q in self.GetItemParameters(item)}
+            if name in current and current[name] == ViewState.ToJSON(value):
+                continue   # unchanged: not set (a figure is drawn anew on every setting)
+            current = None   # a change can change other settings too
             try:
                 self.SetItemParameter(item, name, value, render=False)
             except Exception as err:
