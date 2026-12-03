@@ -236,8 +236,6 @@ setup(
   install_requires=[
     # BSD 3-Clause (https://github.com/numpy/numpy/blob/main/LICENSE.txt)
     'numpy',
-    # Matplotlib license (https://github.com/matplotlib/matplotlib/blob/main/LICENSE/LICENSE)
-    "matplotlib >= 2.1.0"
   ],
   ext_modules=extensions,
   **get_license()

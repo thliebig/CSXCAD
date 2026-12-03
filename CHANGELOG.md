@@ -24,6 +24,8 @@ there are unreleased changes. It becomes the next release entry.
 
 - The Python bindings need Python 3.6 or newer (was 3.4), the oldest version
   CI still tests; CentOS 7 and Ubuntu 14.04 are no longer tested.
+- matplotlib is no longer required: colours in hex (`'#ff0000'`, `'#f00'`)
+  work without it, colour names such as `'red'` still need it.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read

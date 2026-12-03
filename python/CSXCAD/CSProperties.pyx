@@ -49,9 +49,25 @@ from libc.stdint cimport uintptr_t
 import weakref
 
 def hex2color(color):
+    """ (R, G, B), each 0..255, of '#rrggbb', '#rgb' or a colour name such
+    as 'red'; anything but a string is returned as it is. Colour names need
+    matplotlib.
+    """
     if not type(color) is str:
         return color
-    import matplotlib
+    digits = color[1:] if color.startswith('#') else ''
+    if len(digits) == 3:
+        digits = ''.join(d*2 for d in digits)
+    if len(digits) == 6:
+        try:
+            return tuple(int(digits[i:i+2], 16) for i in (0, 2, 4))
+        except ValueError:
+            pass  # not hex: matplotlib says what is wrong with it
+    try:
+        import matplotlib.colors
+    except ImportError:
+        raise ImportError("the colour %r needs matplotlib: install it, or give "
+                          "the colour in hex, e.g. '#ff0000'" % color)
     return tuple([int(x*255) for x in matplotlib.colors.to_rgb(color)])
 
 cdef class CSProperties:

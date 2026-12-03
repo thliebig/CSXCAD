@@ -21,6 +21,12 @@ try:
 except ImportError:
     HAS_SCIPY = False
 
+try:
+    import matplotlib
+    HAS_MATPLOTLIB = True
+except ImportError:
+    HAS_MATPLOTLIB = False
+
 
 def write_mode_hdf5(path, x, y, Vx, Vy):
     """Write a mode HDF5 file. Vx/Vy must have shape (nx, ny)."""
@@ -130,7 +136,8 @@ class Test_CSPrimMethods(unittest.TestCase):
         self.assertEqual(prop2.GetAttributeValue('my_attr1'), 'value_new')
         self.assertNotEqual(prop.GetAttributes(), prop2.GetAttributes())
 
-    def test_colors(self):
+    @unittest.skipUnless(HAS_MATPLOTLIB, 'colour names need matplotlib')
+    def test_color_names(self):
         prop = CSProperties.CSPropMaterial(self.pset)
         prop.SetColor('red')
         self.assertEqual(prop.GetFillColor(), (255,0,0,255))
@@ -138,6 +145,11 @@ class Test_CSPrimMethods(unittest.TestCase):
         prop.SetColor('red', 128) # 50% transparency
         self.assertEqual(prop.GetFillColor(), (255,0,0,128))
         self.assertEqual(prop.GetEdgeColor(), (255,0,0,128))
+
+    def test_colors(self):
+        prop = CSProperties.CSPropMaterial(self.pset)
+        prop.SetColor('#f80') # short hex
+        self.assertEqual(prop.GetFillColor(), (255,136,0,255))
         prop.SetColor('#00ff00') # green
         self.assertEqual(prop.GetFillColor(), (0,255,0,255))
         self.assertEqual(prop.GetEdgeColor(), (0,255,0,255))
