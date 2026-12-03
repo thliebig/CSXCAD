@@ -333,7 +333,8 @@ jobs:
           # glib's package got a new name with the 64-bit time_t transition
           apt-get install -y libglib2.0-0t64 || apt-get install -y libglib2.0-0
           source ~/venv/bin/activate
-          pip3 install vtk PySide6
+          # matplotlib: the figures in the viewer
+          pip3 install vtk PySide6 matplotlib
           # the viewer tests skip themselves without a working OpenGL: fail here
           # instead, with what was tried
           python3 -c "from CSXCAD.Viewer.Core import OffscreenBackend; print('offscreen backend:', OffscreenBackend())"
