@@ -81,21 +81,40 @@ def GetApp():
     return app
 
 
+def OpenWindow(viewer):
+    """ OpenWindow(viewer)
+
+    The GUI window open on `viewer`, or None.
+    """
+    for win in _WINDOWS:
+        if win.viewer is viewer and win.isVisible():
+            return win
+    return None
+
+
 def ShowGUI(viewer, block=True, window_class=None):
     """ ShowGUI(viewer, block=True, window_class=None)
 
-    Open a GUI window on `viewer`. Blocking returns the final view state when
-    the window is closed; otherwise returns at once (see :func:`Exec`).
-    `window_class` is a :class:`~CSXCAD.Viewer.GUI.MainWindow.MainWindow`
-    subclass to use instead.
+    Open a GUI window on `viewer`, or raise the one open on it already (e.g.
+    by ``Show(block=False)``, then `window_class` does not apply). Blocking
+    returns the final view state when the window is closed; otherwise
+    returns at once (see :func:`Exec`). `window_class` is a
+    :class:`~CSXCAD.Viewer.GUI.MainWindow.MainWindow` subclass to use
+    instead.
     """
     GetApp()
-    if window_class is None:
-        from CSXCAD.Viewer.GUI.MainWindow import MainWindow as window_class
-    win = window_class(viewer)
-    _WINDOWS.append(win)
-    win.show()
-    win.Start()
+    win = OpenWindow(viewer)
+    if win is not None:
+        win.raise_()
+        win.activateWindow()
+        viewer.Render()
+    else:
+        if window_class is None:
+            from CSXCAD.Viewer.GUI.MainWindow import MainWindow as window_class
+        win = window_class(viewer)
+        _WINDOWS.append(win)
+        win.show()
+        win.Start()
     if not block:
         return None
     from PySide6.QtCore import QEventLoop

@@ -1490,6 +1490,56 @@ class TestViewerImport(unittest.TestCase):
         out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(out.stdout.split()[0], 'vtkOpenGLActor', out.stderr)
 
+    def test_gui_reuse(self):
+        # Show() on a viewer with its window open: that window, a blocking one waits for it;
+        # in a subprocess, to use Qt's offscreen platform and a scratch config
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest('PySide6 not available')
+        import subprocess
+        import sys
+        code = """
+import sys
+sys.path.insert(0, {tests!r})
+from test_Viewer import _Structure
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QWidget
+app = QApplication([])
+from CSXCAD.Viewer import Viewer, GUI
+from CSXCAD.Viewer.GUI.MainWindow import MainWindow
+def window(viewer):
+    return MainWindow(viewer, render_widget=QWidget())
+v = Viewer(_Structure(), offscreen=True)
+assert GUI.OpenWindow(v) is None
+assert GUI.ShowGUI(v, block=False, window_class=window) is None
+w = GUI.OpenWindow(v)
+assert w is not None and w.isVisible()
+# a computation of the script in its status bar
+assert GUI.ShowProgress('NF2FF far.h5: plane 2 of 6', 0.25)
+assert w.progress_bar.isVisible() and w.progress_bar.value() == 250
+assert w.progress_label.text() == 'NF2FF far.h5: plane 2 of 6'
+GUI.ShowProgress('reading', None)
+assert w.progress_bar.maximum() == 0                # busy
+GUI.ShowProgress(None)
+assert not w.progress_bar.isVisible() and not w.progress_label.isVisible()
+QTimer.singleShot(200, w.close)
+state = GUI.ShowGUI(v, block=True, window_class=window)
+assert GUI.OpenWindow(v) is None and GUI._WINDOWS == [], GUI._WINDOWS
+assert not GUI.ShowProgress('nothing open')
+assert state is w.final_state and 'camera' in state, state
+from CSXCAD.Viewer.GUI.MainWindow import Icon, ICON_DIR
+import os
+assert not Icon('stop').isNull() and not Icon(os.path.join(ICON_DIR, 'stop.svg')).isNull()
+assert Icon(os.path.join(ICON_DIR, 'none.svg')).isNull()
+print('reused')
+""".format(tests=os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_CONFIG_HOME=tmp)
+            out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 universal_newlines=True, env=env)
+        self.assertIn('reused', out.stdout, out.stderr)
+
     def test_gui_extensions(self):
         # an application adds actions, a dock and editable item settings;
         # in a subprocess, to use Qt's offscreen platform and a scratch config

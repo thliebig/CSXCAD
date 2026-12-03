@@ -3047,7 +3047,9 @@ class Viewer:
 
         Open a window on this viewer. The viewer outlives the window: scene,
         state and items are there again on the next ``Show()``, and a changed
-        structure is updated first.
+        structure is updated first. With its GUI window open already
+        (``Show(block=False)``, or a run in it, see openEMS ``Run(viewer=)``),
+        it shows in that window, with what was added since.
 
         Parameters
         ----------
@@ -3090,7 +3092,8 @@ class Viewer:
         if gui is None or gui:
             try:
                 from CSXCAD.Viewer import GUI
-                ok, reason = GUI.CanUseGUI()
+                # its window open already: shown there
+                ok, reason = (True, None) if GUI.OpenWindow(self) is not None else GUI.CanUseGUI()
             except ImportError as err:
                 ok, reason = False, str(err)
             if ok:

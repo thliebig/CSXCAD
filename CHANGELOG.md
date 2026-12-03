@@ -48,6 +48,9 @@ there are unreleased changes. It becomes the next release entry.
   (`--set view=iso --set focus=port`); `--list-view-keys` explains every key
   and `--print-view` prints the resulting view. Wrong keys, values and names
   are reported with the valid ones. AppCSXCAD's options are accepted too.
+- `Viewer.Show()` on a viewer whose GUI window is open already (e.g. after
+  `Show(block=False)`) shows in that window, with what was added since, and
+  waits for it to be closed, instead of opening a second one.
 - **VTK files in the viewer:** `Viewer.AddFile()`, `csxcad-view --file` and
   *File → Add VTK file...* show a `.vtp`/`.vtu`/`.vtr`/`.vts`/`.vti`/`.vtk`/
   `.vtkhdf` file next to the structure, scaled from metres (or the file's

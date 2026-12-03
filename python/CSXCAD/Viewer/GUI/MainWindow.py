@@ -41,10 +41,12 @@ _ICON_CACHE = {}
 
 
 def Icon(name, widget=None):
-    """ Tabler-style SVG icon, tinted with the palette's text colour. """
+    """ Tabler-style SVG icon, tinted with the palette's text colour: one of
+    the viewer's by `name`, or the path of an SVG file in that style (e.g. of
+    an application extending the viewer). """
     if name is None:
         return QIcon()
-    fn = os.path.join(ICON_DIR, name + '.svg')
+    fn = name if name.endswith('.svg') else os.path.join(ICON_DIR, name + '.svg')
     if not os.path.exists(fn):
         return QIcon()
     pal = (widget.palette() if widget is not None else QApplication.palette())
