@@ -100,8 +100,10 @@ TARGET_LINK_LIBRARIES( CSXCAD
 
 # not in a wheel, which has no symlinks: each name would be a full copy
 if (NOT CSXCAD_BUNDLED)
+# the minor version too: a minor release (0.x) can change the binary
+# interface, code linked against CSXCAD must be rebuilt then
 set_target_properties(CSXCAD PROPERTIES VERSION ${LIB_VERSION_STRING}
-                                          SOVERSION ${LIB_VERSION_MAJOR})
+                                          SOVERSION ${LIB_VERSION_MAJOR}.${LIB_VERSION_MINOR})
 endif()
 
 if (WIN32)
