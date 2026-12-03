@@ -71,6 +71,9 @@ there are unreleased changes. It becomes the next release entry.
   and kept in the view state (`items`). A figure tab in front hides the
   toolbars and the grid dock of the 3D view and disables its actions. Figures are written as
   images in the output mode.
+- `CSXCAD.Viewer.GUI.ShowProgress()` shows a long computation of the script
+  (e.g. openEMS's NF2FF) as text and a progress bar in the status bar of the
+  open viewer windows, which handle their events meanwhile.
 
 ### Changed
 

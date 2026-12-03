@@ -29,7 +29,7 @@ from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPixmap, Q
 from PySide6.QtWidgets import (QMainWindow, QDockWidget, QFileDialog, QMessageBox, QWidget, QToolBar,
                                QApplication, QInputDialog, QColorDialog, QDialog, QFormLayout, QSpinBox,
                                QCheckBox, QDialogButtonBox, QWidgetAction, QSlider, QHBoxLayout, QLabel,
-                               QMenu, QProgressDialog, QMdiArea, QMdiSubWindow, QVBoxLayout, QTabBar)
+                               QMenu, QProgressDialog, QProgressBar, QMdiArea, QMdiSubWindow, QVBoxLayout, QTabBar)
 from PySide6.QtSvg import QSvgRenderer
 
 from CSXCAD.Viewer import Actions
@@ -194,6 +194,15 @@ class MainWindow(QMainWindow, ViewerHost):
 
         self.status_pos = QLabel()
         self.statusBar().addPermanentWidget(self.status_pos)
+        # a long computation of the script, e.g. openEMS's NF2FF, see ShowProgress()
+        self.progress_label = QLabel()
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setMaximumWidth(220)
+        self.progress_bar.setRange(0, 1000)
+        self.progress_bar.setFormat('%p%')
+        for w in (self.progress_label, self.progress_bar):
+            self.statusBar().addPermanentWidget(w)
+            w.hide()
 
         viewer.SetHost(self)
         # figures added before this window opened (or shown in an earlier one)
@@ -255,6 +264,25 @@ class MainWindow(QMainWindow, ViewerHost):
 
     def ShowStatus(self, message):
         self.statusBar().showMessage(message, 5000 if message else 1)
+
+    def ShowProgress(self, text, fraction=None):
+        """ ShowProgress(text, fraction=None)
+
+        A computation of the script in the status bar: `text` and a progress
+        bar at `fraction` (0 to 1, None: busy); `text` None hides them. See
+        :func:`CSXCAD.Viewer.GUI.ShowProgress`. """
+        if text is None:
+            self.progress_label.hide()
+            self.progress_bar.hide()
+            return
+        self.progress_label.setText(text)
+        if fraction is None:
+            self.progress_bar.setRange(0, 0)   # busy
+        else:
+            self.progress_bar.setRange(0, 1000)
+            self.progress_bar.setValue(int(round(1000 * min(max(fraction, 0.0), 1.0))))
+        self.progress_label.show()
+        self.progress_bar.show()
 
     def TreeChanged(self):
         self.tree.Refresh()

@@ -106,6 +106,25 @@ def ShowGUI(viewer, block=True, window_class=None):
     return win.final_state
 
 
+def ShowProgress(text, fraction=None):
+    """ ShowProgress(text, fraction=None)
+
+    A long computation of the script (e.g. openEMS's NF2FF) in the status
+    bar of every open viewer window: `text` and a progress bar at `fraction`
+    (0 to 1, None: busy); `text` None ends it. Handles the pending window
+    events, so that the windows paint and stay usable while the script
+    computes: call it often (e.g. every 0.1 s) from the main thread, with
+    the work in another one. Returns whether a window shows it.
+    """
+    wins = [w for w in _WINDOWS if w.isVisible()]
+    for w in wins:
+        w.ShowProgress(text, fraction)
+    if wins:
+        from PySide6.QtWidgets import QApplication
+        QApplication.processEvents()
+    return bool(wins)
+
+
 def Exec():
     """ Exec()
 
