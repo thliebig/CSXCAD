@@ -895,12 +895,18 @@ class Viewer:
 
     # ------------------------------------------------------------------
     # view state
-    def GetState(self):
-        """ GetState()
+    def GetState(self, changed=False):
+        """ GetState(changed=False)
 
         The complete view state as a JSON-serialisable dict.
         ``SetState(GetState())`` restores exactly this view.
+
+        :param changed: only the keys that differ from the defaults (the
+            camera always, without the version), as *Copy view as Python*
+            records them; applied to a new viewer they give the same view
         """
+        if changed:
+            return self._ChangedState()
         st = {'version': ViewState.VERSION}
         for key, (setter, getter) in ViewState.ACCESSORS.items():
             if key == 'visible':
@@ -992,22 +998,8 @@ class Viewer:
         exact view), plus the property setter calls for every colour,
         opacity, visibility or render mode changed since loading.
         """
-        st = self.GetState()
         lines = ['view = dict(']
-        for key, default in ViewState.DEFAULTS.items():
-            if key == 'version' or key in ViewState.CAMERA_STEPS:
-                continue
-            val = st[key]
-            if key != 'camera' and _Round(ViewState.ToJSON(default)) == _Round(val):
-                continue
-            if key == 'camera':
-                val = _CameraDiff(val)
-            if key == 'grid':
-                val = self._GridDiff(val)
-            if key == 'items':
-                val = self._ItemsDiff(val)
-                if not val:
-                    continue
+        for key, val in self.GetState(changed=True).items():
             lines.append('    {}={},'.format(key, repr(_Round(_Tuples(val)))))
         lines.append(')')
         for e in self._scene.entries:
@@ -1029,6 +1021,28 @@ class Viewer:
             if mode != old[3]:
                 lines.append('{}.SetRenderMode({!r})'.format(ref, mode))
         return '\n'.join(lines)
+
+    def _ChangedState(self):
+        """ GetState(changed=True): the keys that differ from the defaults
+        (compared rounded, so that numerical noise is no change). """
+        st = self.GetState()
+        out = {}
+        for key, default in ViewState.DEFAULTS.items():
+            if key == 'version' or key in ViewState.CAMERA_STEPS:
+                continue
+            val = st[key]
+            if key != 'camera' and _Round(ViewState.ToJSON(default)) == _Round(val):
+                continue
+            if key == 'camera':
+                val = _CameraDiff(val)
+            if key == 'grid':
+                val = self._GridDiff(val)
+            if key == 'items':
+                val = self._ItemsDiff(val)
+                if not val:
+                    continue
+            out[key] = val
+        return out
 
     def _ItemsDiff(self, items):
         out = {}
@@ -2577,12 +2591,20 @@ class Viewer:
 
     def _ApplyItemParameters(self, item, params):
         current = None
+        failed = {}
         for name, value in params.items():
             if current is None:
                 current = {q['name']: ViewState.ToJSON(q['value']) for q in self.GetItemParameters(item)}
             if name in current and current[name] == ViewState.ToJSON(value):
                 continue   # unchanged: not set (a figure is drawn anew on every setting)
             current = None   # a change can change other settings too
+            try:
+                self.SetItemParameter(item, name, value, render=False)
+            except Exception:
+                failed[name] = value
+        # a setting can need another one set first (e.g. a time-domain dump
+        # shown at a frequency: the frequency before the domain), so once more
+        for name, value in failed.items():
             try:
                 self.SetItemParameter(item, name, value, render=False)
             except Exception as err:

@@ -250,6 +250,18 @@ class TestViewerState(unittest.TestCase):
         self.assertTrue(v3.GetState()['grid']['visible'])
         v.SetState(grid=False)
         self.assertEqual(v.GetState()['grid'], dict(st['grid'], visible=False))
+        # only what differs from the defaults, the camera always; a new
+        # viewer given it shows the same
+        changed = Viewer(csx, grid=False).GetState(changed=True)
+        self.assertEqual(set(changed), {'grid', 'camera'})
+        self.assertIs(changed['grid'], False)
+        changed = v.GetState(changed=True)
+        self.assertEqual(changed['transparency'], 0.5)
+        self.assertNotIn('version', changed)
+        self.assertNotIn('background', changed)
+        v4 = Viewer(csx, **changed)
+        self.assertEqual(v4.GetState(changed=True), changed)
+        np.testing.assert_allclose(v4.GetState()['camera']['position'], v.GetState()['camera']['position'])
 
     def test_camera_steps(self):
         # view, azimuth, elevation and focus as view state keys: applied in

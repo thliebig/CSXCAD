@@ -31,7 +31,8 @@ there are unreleased changes. It becomes the next release entry.
   load directly.
 - **Python viewer `CSXCAD.Viewer`** (`pip install CSXCAD[viewer]`, needs
   `vtk`): `Show(CSX, **view)` renders a structure on screen or off screen, and
-  the whole view is a dict of keyword arguments that a script can bake in.
+  the whole view is a dict of keyword arguments that a script can bake in;
+  `GetState(changed=True)` gives the keys that differ from the defaults.
   Screenshots, a contact sheet of all sides (`RenderViews()`) and a
   machine-readable summary (`Describe()`) work without a display. Views are
   named directions turned by `azimuth` and `elevation` and fitted on all
