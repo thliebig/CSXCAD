@@ -18,7 +18,7 @@
 #
 
 """
-Rectilinear Grid Class for CSXCAD
+The rectilinear mesh of a ContinuousStructure (``csx.GetGrid()``).
 """
 
 import numpy as np
@@ -33,6 +33,25 @@ from CSXCAD.Utilities import RegisterWrapperFactory
 from operator import index
 
 cdef class CSRectGrid:
+    """
+    A rectilinear mesh: lines in each of the three directions, x/y/z in
+    Cartesian, r/a/z in cylindrical coordinates.
+
+    The lines are in drawing units; `SetDeltaUnit` gives a drawing unit in
+    metres. In each direction the lines are kept sorted and unique. Get the
+    mesh of a structure with ``csx.GetGrid()``, or set it in one go with
+    ``csx.DefineGrid(...)``.
+
+    Examples
+    --------
+    >>> from CSXCAD import ContinuousStructure
+    >>> grid = ContinuousStructure().GetGrid()
+    >>> grid.SetDeltaUnit(1e-3)            # drawing unit: mm
+    >>> grid.SetLines('x', [0, 10, 5])
+    >>> grid.AddLine('x', 2.5)
+    >>> grid.GetLines('x').tolist()
+    [0.0, 2.5, 5.0, 10.0]
+    """
     _instances = weakref.WeakValueDictionary()
     """ Wrapper per live C++ instance, so that looking the same object up twice
     gives the same wrapper. Weak on purpose: a wrapper nobody holds any more must
@@ -52,27 +71,31 @@ cdef class CSRectGrid:
         cls._SetPtr(ptr)
         return cls
 
-    """
-    Rectilinear Grid Class for CSXCAD. The grid can be defined e.g. as a Cartesian
-    or cylindrical mesh and can hold mesh lines in the 3 fundamental directions.
-    E.g. x,y and z for the Cartesian and rho, a and z for the cylindrical mesh.
-
-    :param CoordSystem: define the coordinate system (default 0 : Cartesian)
-    """
-    def __cinit__(self, *args, no_init=False, **kw):
+    def __cinit__(self, *, CoordSystem=None, cs_type=None, no_init=False):
         self.no_init = no_init
         if no_init==False:
             self._SetPtr(new _CSRectGrid())
-            if 'CoordSystem' in kw:
-                self.SetMeshType(kw['CoordSystem'])
-                del kw['CoordSystem']
-            elif 'cs_type' in kw:
-                self.SetMeshType(kw['cs_type'])
-                del kw['cs_type']
+            if CoordSystem is not None:
+                self.SetMeshType(CoordSystem)
+            elif cs_type is not None:
+                self.SetMeshType(cs_type)
         else:
             self.thisptr = NULL
 
-        assert len(kw)==0, 'Unknown keyword arguments: "{}"'.format(kw)
+    def __init__(self, *, CoordSystem: CoordSystemType | None = None, cs_type: CoordSystemType | None = None, no_init: bool = False):
+        """
+        Create an empty mesh of its own; a structure has one already
+        (``csx.GetGrid()``).
+
+        Parameters
+        ----------
+        CoordSystem : {0, 1} or CoordinateSystem, optional
+            0 for Cartesian (the default), 1 for cylindrical coordinates.
+        cs_type : {0, 1} or CoordinateSystem, optional
+            The same as `CoordSystem`, an older name.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
 
     @staticmethod
     def _from_address(addr):
@@ -81,7 +104,7 @@ cdef class CSRectGrid:
 
     cdef _SetPtr(self, _CSRectGrid *ptr):
         if self.thisptr != NULL and self.thisptr != ptr:
-            raise Exception('Different C++ class pointer already assigned to python wrapper class!')
+            raise RuntimeError('Different C++ class pointer already assigned to python wrapper class!')
         self.thisptr = ptr
         CSRectGrid._instances[<uintptr_t>self.thisptr] = self
         self._owner = resolve_owner(self.thisptr)
@@ -106,77 +129,115 @@ cdef class CSRectGrid:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
 
-    def SetMeshType(self, cs_type):
-        """ SetMeshType(cs_type)
-
-        Set the coordinate system type (Cartesian or cylindrical) for this mesh.
-
-        :param cs_type: coordinate system (0 : Cartesian, 1 : Cylindrical)
+    def SetMeshType(self, cs_type: CoordSystemType) -> None:
         """
-        assert cs_type in [CARTESIAN, CYLINDRICAL], 'Unknown coordinate system: {}'.format(cs_type)
+        Set the coordinate system of the mesh.
+
+        Parameters
+        ----------
+        cs_type : {0, 1} or CoordinateSystem
+            0 for Cartesian, 1 for cylindrical coordinates.
+
+        Raises
+        ------
+        ValueError
+            For any other value.
+        """
+        if cs_type not in [CARTESIAN, CYLINDRICAL]:
+            raise ValueError(f'unknown coordinate system {cs_type!r}, use 0 (Cartesian) or 1 (cylindrical)')
         self._ptr().SetMeshType(cs_type)
 
-    def GetMeshType(self):
+    def GetMeshType(self) -> CoordinateSystem:
+        """
+        Get the coordinate system of the mesh.
+
+        Returns
+        -------
+        CoordinateSystem
+            ``CARTESIAN`` (0) or ``CYLINDRICAL`` (1).
+        """
         return self._ptr().GetMeshType()
 
-    def SetLines(self, ny, lines):
-        """ SetLines(ny, lines)
-
-        Set an array of lines. This will clear all previous defined lines in
-        the given direction.
+    def SetLines(self, ny: Direction, lines: Lines) -> None:
+        """
+        Set the lines in one direction, replacing those there.
 
         .. versionchanged:: 0.7.0
             The lines are sorted and duplicates are dropped, `lines` does not
             have to be given in increasing order any more.
 
-        :param ny: int or str -- direction definition
-        :param lines: array -- list of lines to be set in the given direction
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
+        lines : sequence of floats
+            The lines, in drawing units, in any order.
+
+        Raises
+        ------
+        ValueError
+            If `lines` is empty.
         """
         ny = CheckNyDir(ny)
 
-        assert len(lines)>0, 'SetLines: "lines" must be an array or list'
+        if len(lines)==0:
+            raise ValueError('SetLines: lines must not be empty')
         self._ptr().ClearLines(ny)
         for n in range(len(lines)):
             self._ptr().AddDiscLine(ny, lines[n])
 
-    def AddLine(self, ny, line):
-        """ AddLine(ny, lines)
-
-        Add an array of lines. This will *not* clear the previous defined lines in
-        the given direction.
+    def AddLine(self, ny: Direction, line: float | Lines) -> None:
+        """
+        Add one or more lines in one direction, keeping those there.
 
         .. versionchanged:: 0.7.0
             The lines are sorted into the existing lines, a line that is already
             present is dropped.
 
-        :param ny: int or str -- direction definition
-        :param lines: array -- list of lines to be added in the given direction
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
+        line : float or sequence of floats
+            A line, or several, in drawing units.
+
+        Raises
+        ------
+        ValueError
+            If `line` is an empty list.
         """
         ny = CheckNyDir(ny)
         if np.isscalar(line):
             self._ptr().AddDiscLine(ny, line)
             return
-        assert len(line)>0, 'AddLine: "lines" must be a float, array or list'
+        if len(line)==0:
+            raise ValueError('AddLine: line must be a number or a non-empty list of numbers')
         for n in range(len(line)):
             self._ptr().AddDiscLine(ny, line[n])
 
-    def GetQtyLines(self, ny):
-        """ GetQtyLines(ny)
-
-        Get the number of lines in a given direction `ny`.
+    def GetQtyLines(self, ny: Direction) -> int:
+        """
+        Get the number of lines in one direction.
 
         .. versionchanged:: 0.7.0
             Duplicate lines are dropped and are not counted any more.
 
-        :param ny: int or str -- direction definition
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
+
+        Returns
+        -------
+        int
+            The number of lines.
         """
         ny = CheckNyDir(ny)
         return self._ptr().GetQtyLines(ny)
 
-    def GetLine(self, ny, idx):
-        """ GetLine(ny, idx)
-
-        Get the line in a given direction `ny` and index
+    def GetLine(self, ny: Direction, idx: int) -> float:
+        """
+        Get one line in one direction.
 
         The lines are always sorted and unique, index 0 is the smallest line.
 
@@ -184,10 +245,22 @@ cdef class CSRectGrid:
             An out of range index raises an :class:`IndexError` instead of
             returning 0, and a negative index counts from the end.
 
-        :param ny: int or str -- direction definition
-        :param idx: int  -- line index, negative counts from the end
-        :returns: float -- line position
-        :raises IndexError: if `idx` is out of range
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
+        idx : int
+            Index of the line; a negative one counts from the end.
+
+        Returns
+        -------
+        float
+            The line, in drawing units.
+
+        Raises
+        ------
+        IndexError
+            If `idx` is out of range.
         """
         ny = CheckNyDir(ny)
         cdef size_t N = self._ptr().GetQtyLines(ny)
@@ -200,17 +273,25 @@ cdef class CSRectGrid:
         idx = pos
         return self._ptr().GetLine(ny, idx)
 
-    def GetLines(self, ny, do_sort=True):
-        """ GetLines(ny, do_sort=True)
-
-        Get all lines in a given direction `ny`, sorted and unique.
+    def GetLines(self, ny: Direction, do_sort: bool = True) -> npt.NDArray[np.float64]:
+        """
+        Get all lines in one direction, sorted and unique.
 
         .. deprecated:: 0.7.0
             The `do_sort` argument is ignored, the lines are always sorted and
             unique.
 
-        :param ny: int or str -- direction definition
-        :param do_sort: bool  -- ignored
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
+        do_sort : bool
+            Ignored.
+
+        Returns
+        -------
+        numpy.ndarray
+            The lines, in drawing units.
         """
         ny = CheckNyDir(ny)
         cdef size_t N = self._ptr().GetQtyLines(ny)
@@ -219,26 +300,37 @@ cdef class CSRectGrid:
             lines[n] = self._ptr().GetLine(ny, n)
         return lines
 
-    def ClearLines(self, ny):
-        """ ClearLines(ny)
+    def ClearLines(self, ny: Direction) -> None:
+        """
+        Remove all lines in one direction.
 
-        Clear all lines in a given direction `ny`.
-
-        :param ny: int or str -- direction definition
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
         """
         ny = CheckNyDir(ny)
         self._ptr().ClearLines(ny)
 
-    def SmoothMeshLines(self, ny, max_res, ratio=1.5, check_symmetry=True):
-        """ SmoothMeshLines(ny, max_res, ratio=1.5, check_symmetry=True)
+    def SmoothMeshLines(self, ny: Direction | Literal['all'], max_res: float, ratio: float = 1.5, check_symmetry: bool = True) -> None:
+        """
+        Fill in lines so that no cell is larger than `max_res` and
+        neighbouring cells grow by at most `ratio`.
 
-        Smooth all mesh lines in the given direction with a max. allowed resolution.
+        The existing lines stay; see
+        :func:`CSXCAD.SmoothMeshLines.SmoothMeshLines` for the algorithm.
 
-        :param ny: int or str -- direction definition or 'all' for all directions
-        :param max_res: float -- max. allowed resolution
-        :param ratio:   float -- max. allowed ration of mesh smoothing de/increase
-        :param check_symmetry: bool -- detect a symmetric mesh and smooth only one
-            half (default True); set False to disable and smooth the full line set
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a', 'all'}
+            The direction, or ``'all'`` for each of the three.
+        max_res : float
+            The largest cell, in drawing units.
+        ratio : float
+            The largest size ratio of neighbouring cells.
+        check_symmetry : bool
+            Detect a symmetric set of lines and smooth one half, mirrored,
+            so the result stays symmetric. False smooths the full set as is.
         """
         if ny=='all':
             for n in range(3):
@@ -248,33 +340,47 @@ cdef class CSRectGrid:
             lines = SmoothMeshLines(lines, max_res, ratio, check_symmetry=check_symmetry)
             self.SetLines(ny, lines)
 
-    def Clear(self):
+    def Clear(self) -> None:
         """
-        Clear all lines and delta unit.
+        Remove all lines and reset the drawing unit.
         """
         self._ptr().clear()
 
-    def SetDeltaUnit(self, unit):
-        """ SetDeltaUnit(unit)
+    def SetDeltaUnit(self, unit: float) -> None:
+        """
+        Set the drawing unit, the length of one unit of the coordinates in
+        metres. It applies to the lines and to all primitives.
 
-        Set the drawing unit for all mesh lines. Default is 1 (m)
+        Parameters
+        ----------
+        unit : float
+            The drawing unit in m, e.g. 1e-3 for mm; the default is 1.
         """
         self._ptr().SetDeltaUnit(unit)
 
-    def GetDeltaUnit(self):
+    def GetDeltaUnit(self) -> float:
         """
-        Get the drawing unit for all mesh lines.
+        Get the drawing unit.
+
+        Returns
+        -------
+        float
+            The length of one drawing unit, in m.
         """
         return self._ptr().GetDeltaUnit()
 
-    def Sort(self, ny='all'):
-        """ Sort(ny='all')
-
-        Sort mesh lines in the given direction or all directions.
+    def Sort(self, ny: Direction | Literal['all'] = 'all') -> None:
+        """
+        Sort the lines in one or all directions.
 
         .. deprecated:: 0.7.0
             The mesh lines are always sorted and unique, this method has no
             effect.
+
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a', 'all'}
+            The direction, or ``'all'``.
         """
         if ny=='all':
             for n in range(3):
@@ -283,21 +389,39 @@ cdef class CSRectGrid:
             ny = CheckNyDir(ny)
             self._ptr().Sort(ny)
 
-    def Snap2LineNumber(self, ny, value):
-        """ Snap2LineNumber(ny, value)
+    def Snap2LineNumber(self, ny: Direction, value: float) -> tuple[int, bool]:
+        """
+        Find the line closest to a coordinate.
 
-        Find a fitting mesh line index for the given direction and value.
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The direction.
+        value : float
+            The coordinate, in drawing units.
+
+        Returns
+        -------
+        index : int
+            Index of the closest line; the first or last line for a value
+            outside the mesh.
+        inside : bool
+            Whether `value` lies within the first and last line.
         """
         ny = CheckNyDir(ny)
         cdef bool inside=False
         pos = self._ptr().Snap2LineNumber(ny, value, inside)
         return pos, inside>0
 
-    def GetSimArea(self):
+    def GetSimArea(self) -> npt.NDArray[np.float64]:
         """
-        Get the simulation area as defined by the mesh.
+        Get the box the mesh spans.
 
-        :returns: (2,3) array -- Simulation domain box
+        Returns
+        -------
+        numpy.ndarray
+            Shape (2, 3): the first and the last line in each direction, in
+            drawing units.
         """
         bb = np.zeros([2,3])
         cdef double *_bb = self._ptr().GetSimArea()
@@ -306,9 +430,14 @@ cdef class CSRectGrid:
             bb[1,n] = _bb[2*n+1]
         return bb
 
-    def IsValid(self):
+    def IsValid(self) -> bool:
         """
-        Check if the mesh is valid. That is at least 2 mesh lines in all directions.
+        Check that the mesh has at least two lines in each direction.
+
+        Returns
+        -------
+        bool
+            True if it has.
         """
         return self._ptr().isValid()
 
