@@ -233,7 +233,7 @@ setup(
       "pyproject.toml", "CSXCAD/__fallback_version__.py"
   ),
   packages=["CSXCAD", ],
-  package_data={'CSXCAD': ['*.pxd']},
+  package_data={'CSXCAD': ['*.pxd', '*.pyi', 'py.typed']},
   # DO NOT add any new build-time dependency in setup_requires.
   # We should use pyproject.toml exclusively. The only item
   # "cython" is meant to activate auto-Cython feature in

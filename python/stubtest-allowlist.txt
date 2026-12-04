@@ -1,0 +1,7 @@
+# mypy.stubtest: what the stubs leave out on purpose (python/make_stubs.py)
+# Cython's pickling helpers and doctest table
+CSXCAD\..*\.__reduce_cython__
+CSXCAD\..*\.__setstate_cython__
+CSXCAD\..*\.__test__
+# the type names of the signatures, for type checkers only
+CSXCAD\._types
