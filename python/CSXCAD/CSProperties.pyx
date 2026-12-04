@@ -139,7 +139,7 @@ cdef class CSProperties:
         Parameters
         ----------
         p_type : int
-            The property type, e.g. ``CSProperties.METAL``.
+            The property type, e.g. ``PropertyType.METAL``.
         pset : ParameterSet
             Parameter set of the new property.
         no_init : bool
@@ -393,7 +393,8 @@ cdef class CSProperties:
         Returns
         -------
         int
-            The type, a sum of the flags of this module, e.g. ``METAL``, or
+            The type, a sum of :class:`PropertyType` flags (an IntEnum of
+            this module), e.g. ``PropertyType.METAL``, or
             ``CONDUCTINGSHEET + METAL`` for a conducting sheet.
         """
         return self._ptr().GetType()
@@ -2651,7 +2652,7 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
 
     A dispersive material is a material plus `order` poles (or relaxation
     terms), each with its own values, set with
-    `SetDispersiveMaterialProperty` per order.
+    ``SetDispersiveMaterialProperty`` of the material class per order.
     """
     def __init__(self, ParameterSet pset, *, order: int | None = None, epsilon: Scalar3 | None = None, mue: Scalar3 | None = None, kappa: Scalar3 | None = None, sigma: Scalar3 | None = None, density: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
         """
@@ -2725,7 +2726,7 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
         Parameters
         ----------
         prop_name : str
-            The name of the value, see `SetDispersiveMaterialProperty` of
+            The name of the value, see ``SetDispersiveMaterialProperty`` of
             the material class.
         order : int
             The pole or term, from 0.
@@ -2754,25 +2755,8 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
     def _GetDispersiveMaterialPropertyDir(self, prop_name, order, ny):
         raise ValueError(f'unknown dispersive material property {prop_name!r}')
 
-    def SetDispersiveMaterialProperty(self, order: int, **kw: Scalar3) -> None:
-        """
-        Set values of one pole or relaxation term; the material classes
-        name the values they take.
-
-        Parameters
-        ----------
-        order : int
-            The pole or term, from 0.
-        **kw : float or Vec3
-            The values, isotropic or one per direction.
-
-        Raises
-        ------
-        IndexError
-            If `order` is out of range.
-        ValueError
-            For an unknown name.
-        """
+    def _SetDispersiveMaterialProperty(self, order, **kw):
+        """ Set values of one pole or term; the subclasses name them. """
         self._CheckOrder(order)
         for prop_name in kw:
             val = kw[prop_name]
@@ -2795,7 +2779,7 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
         Parameters
         ----------
         prop_name : str
-            The name of the value, see `SetDispersiveMaterialProperty` of
+            The name of the value, see ``SetDispersiveMaterialProperty`` of
             the material class.
         order : int
             The pole or term, from 0.
@@ -2823,26 +2807,8 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
     def _GetDispersiveMaterialWeightDir(self, prop_name, order, ny):
         raise ValueError(f'unknown dispersive material property {prop_name!r}')
 
-    def SetDispersiveMaterialWeight(self, order: int, **kw: str | Sequence[str]) -> None:
-        """
-        Set weighting functions of one pole or relaxation term, as for
-        :meth:`CSPropMaterial.SetMaterialWeight`; the material classes name
-        the values they take.
-
-        Parameters
-        ----------
-        order : int
-            The pole or term, from 0.
-        **kw : str or sequence of 3 str
-            One function, or one per direction.
-
-        Raises
-        ------
-        IndexError
-            If `order` is out of range.
-        ValueError
-            For an unknown name.
-        """
+    def _SetDispersiveMaterialWeight(self, order, **kw):
+        """ Set weighting functions of one pole or term; the subclasses name them. """
         self._CheckOrder(order)
         for prop_name in kw:
             val = kw[prop_name]
@@ -2929,7 +2895,7 @@ cdef class CSPropLorentzMaterial(CSPropDispersiveMaterial):
         IndexError
             If `order` is out of range.
         """
-        CSPropDispersiveMaterial.SetDispersiveMaterialProperty(self, order, eps_plasma=eps_plasma, eps_pole_freq=eps_pole_freq, eps_relax=eps_relax, mue_plasma=mue_plasma, mue_pole_freq=mue_pole_freq, mue_relax=mue_relax)
+        self._SetDispersiveMaterialProperty(order, eps_plasma=eps_plasma, eps_pole_freq=eps_pole_freq, eps_relax=eps_relax, mue_plasma=mue_plasma, mue_pole_freq=mue_pole_freq, mue_relax=mue_relax)
 
     def SetDispersiveMaterialWeight(self, order: int, *, eps_plasma: str | Sequence[str] | None = None, eps_pole_freq: str | Sequence[str] | None = None, eps_relax: str | Sequence[str] | None = None, mue_plasma: str | Sequence[str] | None = None, mue_pole_freq: str | Sequence[str] | None = None, mue_relax: str | Sequence[str] | None = None) -> None:
         """
@@ -2948,7 +2914,7 @@ cdef class CSPropLorentzMaterial(CSPropDispersiveMaterial):
         IndexError
             If `order` is out of range.
         """
-        CSPropDispersiveMaterial.SetDispersiveMaterialWeight(self, order, eps_plasma=eps_plasma, eps_pole_freq=eps_pole_freq, eps_relax=eps_relax, mue_plasma=mue_plasma, mue_pole_freq=mue_pole_freq, mue_relax=mue_relax)
+        self._SetDispersiveMaterialWeight(order, eps_plasma=eps_plasma, eps_pole_freq=eps_pole_freq, eps_relax=eps_relax, mue_plasma=mue_plasma, mue_pole_freq=mue_pole_freq, mue_relax=mue_relax)
 
     def _GetDispersiveMaterialPropertyDir(self, prop_name, order, ny):
         if prop_name == 'eps_plasma':
@@ -3084,7 +3050,7 @@ cdef class CSPropDebyeMaterial(CSPropDispersiveMaterial):
         IndexError
             If `order` is out of range.
         """
-        CSPropDispersiveMaterial.SetDispersiveMaterialProperty(self, order, eps_delta=eps_delta, eps_relax=eps_relax)
+        self._SetDispersiveMaterialProperty(order, eps_delta=eps_delta, eps_relax=eps_relax)
 
     def SetDispersiveMaterialWeight(self, order: int, *, eps_delta: str | Sequence[str] | None = None, eps_relax: str | Sequence[str] | None = None) -> None:
         """
@@ -3103,7 +3069,7 @@ cdef class CSPropDebyeMaterial(CSPropDispersiveMaterial):
         IndexError
             If `order` is out of range.
         """
-        CSPropDispersiveMaterial.SetDispersiveMaterialWeight(self, order, eps_delta=eps_delta, eps_relax=eps_relax)
+        self._SetDispersiveMaterialWeight(order, eps_delta=eps_delta, eps_relax=eps_relax)
 
     def _GetDispersiveMaterialPropertyDir(self, prop_name, order, ny):
         if prop_name == 'eps_delta':

@@ -32,7 +32,9 @@ env:
 jobs:
   quick:
     name: "One wheel (Linux x86_64)"
-    if: (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/CI_testing') || github.event_name == 'pull_request'
+    # also on CI_testing, where the full set is built too: only this job
+    # checks the stubs and types
+    if: (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -41,6 +43,24 @@ jobs:
       - uses: pypa/cibuildwheel@v4.3.5
         env:
           CIBW_BUILD: cp314-manylinux_x86_64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Type stubs and examples
+        # stubs up to date and matching the compiled modules, and the
+        # examples and common calls type-check against them (union-attr:
+        # the examples skip the None checks an interactive snippet does not
+        # need); mypy pinned, so that a new release cannot fail this job
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install wheelhouse/*.whl mypy==2.4.1
+          cd /tmp
+          /tmp/venv/bin/python $GITHUB_WORKSPACE/python/make_stubs.py --check
+          /tmp/venv/bin/python -m mypy.stubtest CSXCAD --allowlist $GITHUB_WORKSPACE/python/stubtest-allowlist.txt
+          /tmp/venv/bin/python $GITHUB_WORKSPACE/python/tests/test_examples.py --write examples.py
+          /tmp/venv/bin/python -m mypy --strict --disable-error-code union-attr examples.py
+          cp $GITHUB_WORKSPACE/python/tests/test_typing.py .
+          /tmp/venv/bin/python -m mypy --strict test_typing.py
 
   sdist:
     name: "sdist"

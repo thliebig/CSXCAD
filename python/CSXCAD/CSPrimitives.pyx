@@ -102,7 +102,7 @@ cdef class CSPrimitives:
         Parameters
         ----------
         prim_type : int
-            The primitive type, e.g. ``CSPrimitives.BOX``.
+            The primitive type, e.g. ``PrimitiveType.BOX``.
         pset : ParameterSet
             Parameter set of the new primitive.
         prop : CSProperties
@@ -323,11 +323,11 @@ cdef class CSPrimitives:
         Returns
         -------
         int
-            The type, one of the constants of this module: ``POINT``,
-            ``BOX``, ``MULTIBOX``, ``SPHERE``, ``SPHERICALSHELL``,
-            ``CYLINDER``, ``CYLINDRICALSHELL``, ``POLYGON``, ``LINPOLY``,
-            ``ROTPOLY``, ``POLYHEDRON``, ``CURVE``, ``WIRE``,
-            ``USERDEFINED``, ``POLYHEDRONREADER``.
+            The type, a value of :class:`PrimitiveType` (an IntEnum of
+            this module): ``POINT``, ``BOX``, ``MULTIBOX``, ``SPHERE``,
+            ``SPHERICALSHELL``, ``CYLINDER``, ``CYLINDRICALSHELL``,
+            ``POLYGON``, ``LINPOLY``, ``ROTPOLY``, ``POLYHEDRON``,
+            ``CURVE``, ``WIRE``, ``USERDEFINED``, ``POLYHEDRONREADER``.
         """
         return self._ptr().GetType()
 

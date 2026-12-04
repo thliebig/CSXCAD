@@ -576,7 +576,8 @@ cdef class ContinuousStructure:
         ----------
         prop_type : int
             Count only those of properties of this type, e.g.
-            ``CSProperties.METAL``; all by default.
+            ``PropertyType.METAL`` of :mod:`CSXCAD.CSProperties`; all by
+            default.
 
         Returns
         -------
@@ -1013,8 +1014,9 @@ cdef class ContinuousStructure:
         Parameters
         ----------
         prop_type : int
-            The type, e.g. ``CSProperties.METAL``; types are flags, a
-            property matches if it has any of them.
+            The type, e.g. ``PropertyType.METAL`` of
+            :mod:`CSXCAD.CSProperties`; types are flags, a property matches
+            if it has any of them.
 
         Returns
         -------
@@ -1077,7 +1079,8 @@ cdef class ContinuousStructure:
             The coordinate, in drawing units.
         prop_type : int
             Look only at properties of this type, e.g.
-            ``CSProperties.METAL``; all by default.
+            ``PropertyType.METAL`` of :mod:`CSXCAD.CSProperties`; all by
+            default.
         markFoundAsUsed : bool
             Set the used flag of the primitive found.
 
@@ -1120,7 +1123,8 @@ cdef class ContinuousStructure:
             Sort them by priority, the highest first.
         prop_type : int
             Only those of properties of this type, e.g.
-            ``CSProperties.METAL``; all by default.
+            ``PropertyType.METAL`` of :mod:`CSXCAD.CSProperties`; all by
+            default.
 
         Returns
         -------

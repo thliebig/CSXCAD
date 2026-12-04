@@ -16,6 +16,10 @@ there are unreleased changes. It becomes the next release entry.
 
 ### Added
 
+- Python: type hints ship with the package (stubs and `py.typed`), so
+  editors and type checkers know every method, keyword and return type;
+  every docstring documents its arguments with their units, and
+  `help(CSXCAD)` explains the model in a page.
 - Python: `print(csx)` shows the whole model as a tree, properties with
   their primitives and the mesh; properties, primitives, the mesh and
   transformations show their main values when printed.
