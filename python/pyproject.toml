@@ -1,7 +1,7 @@
 [build-system]
 requires = [
     "setuptools",
-    "cython",
+    "cython >= 3.0",
 ]
 
 # A thin wrapper above setuptools.build_meta, which inserts an
