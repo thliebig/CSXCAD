@@ -26,6 +26,9 @@ there are unreleased changes. It becomes the next release entry.
   CI still tests; CentOS 7 and Ubuntu 14.04 are no longer tested.
 - matplotlib is no longer required: colours in hex (`'#ff0000'`, `'#f00'`)
   work without it, colour names such as `'red'` still need it.
+- Python: wrong input raises a `ValueError` or `TypeError`, not an
+  `AssertionError` or a bare `Exception`; for vectors and directions the
+  message names the argument and what it needs.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read

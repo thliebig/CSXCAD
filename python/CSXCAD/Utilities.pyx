@@ -17,14 +17,29 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-def CheckNyDir(ny):
-    """ CheckNyDir(ny)
+"""
+Helpers shared by the CSXCAD modules: direction names and argument checks.
+"""
 
-    Translate directions like 'x'/'y' or 'z' into 0/1 or 2.
-    Raise an assertion error otherwise.
+def CheckNyDir(ny: Direction) -> int:
+    """
+    Translate a direction into its index 0, 1 or 2.
 
-    :param ny: int or str
-    :returns: int -- direction as 0/1/2
+    Parameters
+    ----------
+    ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+        0, 1 or 2, or a name: ``'x'``, ``'y'``, ``'z'`` in Cartesian
+        coordinates, ``'r'``, ``'a'``, ``'z'`` in cylindrical coordinates.
+
+    Returns
+    -------
+    int
+        The direction index.
+
+    Raises
+    ------
+    ValueError
+        If `ny` is not one of the above.
     """
     CARTESIAN_COORDINATES = ('x','y','z')
     CYLINDRICAL_COORDINATES = ('r','a','z')
@@ -37,8 +52,27 @@ def CheckNyDir(ny):
     else:
         raise ValueError(f'Invalid direction `{ny}`, valid directions are {(0,1,2)}, or {CARTESIAN_COORDINATES} in Cartesian coordinates or {CYLINDRICAL_COORDINATES} in cylindrical coordinates.')
 
-def GetMultiDirs(dirs):
-    assert type(dirs)==str, 'GetMultiDirs: dirs must be of type str'
+def GetMultiDirs(dirs: str) -> list[int] | None:
+    """
+    Translate a set of directions into their indices.
+
+    Parameters
+    ----------
+    dirs : str
+        Direction names in any order, e.g. ``'xy'``, ``'zr'``, or ``'all'``.
+
+    Returns
+    -------
+    list of int or None
+        The sorted direction indices, None for an unknown combination.
+
+    Raises
+    ------
+    TypeError
+        If `dirs` is not a str.
+    """
+    if not isinstance(dirs, str):
+        raise TypeError(f'dirs must be a str such as \'xy\' or \'all\', got {type(dirs).__name__}: {dirs!r}')
     dirs = ''.join(sorted(dirs))
     if dirs == 'all' or dirs == 'xyz' or dirs == 'arz':
         return [0, 1, 2]
@@ -55,6 +89,38 @@ def GetMultiDirs(dirs):
     elif dirs == 'xz' or dirs == 'rz':
         return [0, 2]
 
+def CheckVec(vec, name: str = 'vector', n: int = 3):
+    """
+    Check that an argument holds `n` values, with a message that names it.
+
+    Parameters
+    ----------
+    vec : sequence or array
+        The argument to check.
+    name : str
+        Its name, for the message.
+    n : int
+        The number of values it must have.
+
+    Returns
+    -------
+    sequence or array
+        `vec` itself.
+
+    Raises
+    ------
+    TypeError
+        If `vec` is not a sequence.
+    ValueError
+        If `vec` does not have `n` values.
+    """
+    try:
+        size = len(vec)
+    except TypeError:
+        raise TypeError(f'{name} must be a list, tuple or array of {n} numbers, got {type(vec).__name__}: {vec!r}') from None
+    if size != n:
+        raise ValueError(f'{name} must have {n} values, got {size}: {vec!r}')
+    return vec
 
 # ---------------------------------------------------------------------------
 # Wrapper factory per CSObject::ObjectKind, filled by the wrapper modules on

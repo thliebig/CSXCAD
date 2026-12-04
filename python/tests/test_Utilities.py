@@ -45,9 +45,9 @@ class Test_Utilities(unittest.TestCase):
         self.assertEqual(GetMultiDirs('raz'), [0, 1, 2])
 
     def test_get_multi_dirs_type_error(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(TypeError):
             GetMultiDirs(0)
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(TypeError):
             GetMultiDirs(['x', 'y'])
 
 
