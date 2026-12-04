@@ -28,6 +28,10 @@ there are unreleased changes. It becomes the next release entry.
   work without it, colour names such as `'red'` still need it.
 - Python: wrong input raises a `ValueError` or `TypeError` that names the
   argument and what it needs, not an `AssertionError` or a bare `Exception`.
+- Python: the primitive constructors name their keyword arguments in the
+  signature; a stray positional argument is an error (it was ignored).
+- Python: `CSPrimPolyhedronReader.GetFilename()` returns a `str` (was
+  `bytes`), `CSPrimitives.Update()` its message as plain text.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read
@@ -63,6 +67,10 @@ there are unreleased changes. It becomes the next release entry.
   coordinates (`CoordSystem=1`) were tested as if the mesh were Cartesian,
   so the geometry came out wrong; the XML they wrote, and with it a file read
   back, was right.
+- Python: a primitive whose arguments are rejected, e.g. `AddBox()` with two
+  coordinates, is no longer left behind in its property.
+- Python: `CSPrimPolyhedronReader` also recognises `.STL` and `.PLY` files in
+  upper case.
 
 ### Build
 

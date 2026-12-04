@@ -87,6 +87,11 @@ class Test_CSPrimMethods(unittest.TestCase):
 
         self.assertTrue(point.GetID() != point2.GetID())
 
+    def test_rejected_primitive_is_not_kept(self):
+        with self.assertRaises(ValueError):
+            CSPrimitives.CSPrimBox(self.pset, self.metal, start=[0, 0], stop=[1, 1, 1])
+        self.assertEqual(self.metal.GetQtyPrimitives(), 0)
+
     def test_box(self):
         box = CSPrimitives.CSPrimBox(self.pset, self.metal, priority=10)
         self.assertEqual(box.GetPriority(), 10)
