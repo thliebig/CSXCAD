@@ -9,6 +9,16 @@ import subprocess
 import pathlib
 import glob
 
+# The annotations in the .pyx files are documentation: Cython 3 keeps them as
+# text, an older Cython compiles them as expressions and fails on them.
+try:
+    from Cython import __version__ as cython_version
+except ImportError:
+    cython_version = None
+if cython_version and int(cython_version.split(".")[0]) < 3:
+    sys.exit("CSXCAD needs Cython 3.0 or newer to build, found %s; "
+             "install a newer one, e.g. pip install 'cython>=3.0'" % cython_version)
+
 
 LICENSE = "LGPL-3.0-or-later"
 

@@ -74,6 +74,9 @@ there are unreleased changes. It becomes the next release entry.
   package (Python 3.10 or newer) that carries the library, fparser and
   TinyXML, for wheels. `pip install ./python` still builds against an
   installed library.
+- Building the Python bindings from source needs Cython 3.0 or newer; where
+  the distribution ships an older one, install it with `pip install cython`.
+  The wheels need no Cython.
 
 ## 0.7.0 — 2026-10-09
 
