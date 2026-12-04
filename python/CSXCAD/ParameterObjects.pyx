@@ -17,6 +17,11 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+"""
+The parameter set: named values that properties and primitives can use in
+expressions. Every structure has one (``csx.GetParameterSet()``).
+"""
+
 from libcpp.string cimport string
 from libcpp cimport bool
 from libc.stdint cimport uintptr_t
@@ -28,6 +33,13 @@ from CSXCAD.Utilities import RegisterWrapperFactory
 cimport CSXCAD.ParameterObjects
 
 cdef class ParameterSet:
+    """
+    A set of named values for expressions in properties and primitives.
+
+    Every structure has one, ``csx.GetParameterSet()``; pass it to the
+    constructor of a property created directly, e.g. a
+    :class:`CSXCAD.CSProperties.CSPropLorentzMaterial`.
+    """
     _instances = weakref.WeakValueDictionary()
     """ Wrapper per live C++ instance, so that looking the same object up twice
     gives the same wrapper. Weak on purpose: a wrapper nobody holds any more must
@@ -54,6 +66,16 @@ cdef class ParameterSet:
         else:
             self._SetPtr(new _ParameterSet())
 
+    def __init__(self, no_init: bool = False):
+        """
+        Create an empty parameter set.
+
+        Parameters
+        ----------
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
+
     @staticmethod
     def _from_address(addr):
         """ Wrapper for the C++ instance at `addr`, \sa CSXCAD.Utilities """
@@ -61,7 +83,7 @@ cdef class ParameterSet:
 
     cdef _SetPtr(self, _ParameterSet *ptr):
         if self.thisptr != NULL and self.thisptr != ptr:
-            raise Exception('Different C++ class pointer already assigned to python wrapper class!')
+            raise RuntimeError('Different C++ class pointer already assigned to python wrapper class!')
         self.thisptr = ptr
         ParameterSet._instances[<uintptr_t>self.thisptr] = self
         self._owner = resolve_owner(self.thisptr)
