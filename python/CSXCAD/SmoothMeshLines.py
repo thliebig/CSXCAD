@@ -16,6 +16,11 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+"""
+Mesh line smoothing: :func:`SmoothMeshLines` fills in lines between fixed
+ones, so that no cell is too large and cell sizes change gradually.
+"""
+
 import numpy as np
 
 def MeshLinesSymmetric(l, rel_tol=1e-6):
@@ -52,7 +57,6 @@ def SmoothRange(start, stop, start_res, stop_res, max_res, ratio):
     """
     Internal function, do not use.
     """
-    assert ratio>1
     rng = (stop-start)
 
     # very small range
@@ -210,25 +214,44 @@ def SnapToLines(lines, ref, tol=1e-10):
     lines[snap] = nearest[snap]
     return lines
 
-def SmoothMeshLines(lines, max_res, ratio=1.5, check_symmetry=True, **kw):
-    """This is the form of a docstring.
+def SmoothMeshLines(lines: 'Lines', max_res: float, ratio: float = 1.5, check_symmetry: bool = True) -> 'npt.NDArray[np.float64]':
+    """
+    Fill in mesh lines so that no cell is larger than `max_res` and
+    neighbouring cells grow or shrink by at most `ratio`.
+
+    The given lines stay where they are; the new ones go between them.
 
     Parameters
     ----------
-
-    lines : list
-        List of mesh lines to be smoothed
+    lines : sequence of floats
+        The fixed lines, in any order, in drawing units.
     max_res : float
-        Maximum allowed resolution, resulting mesh will always stay below that value
+        The largest cell, in drawing units.
     ratio : float
-        Ratio of increase or decrease of neighboring mesh lines
+        The largest size ratio of neighbouring cells.
     check_symmetry : bool
-        If True (default), a symmetric input mesh is detected and only one half
-        is smoothed and mirrored. Set to False to disable this detection and
-        smooth the full line set directly (e.g. if a coincidentally-symmetric
-        mesh should not be treated as symmetric).
+        Detect a symmetric set of lines and smooth one half, mirrored, so
+        the result stays symmetric. False smooths the full set as is, e.g.
+        for lines that are symmetric only by chance.
 
+    Returns
+    -------
+    numpy.ndarray
+        The lines, sorted and unique.
+
+    Raises
+    ------
+    ValueError
+        If `ratio` is not larger than 1.
+
+    Examples
+    --------
+    >>> from CSXCAD.SmoothMeshLines import SmoothMeshLines
+    >>> SmoothMeshLines([0, 10], 2.5).tolist()
+    [0.0, 2.5, 5.0, 7.5, 10.0]
     """
+    if not ratio > 1:
+        raise ValueError('ratio must be larger than 1, got %r' % (ratio,))
     out_l = Unique(lines)
     orig_l = out_l
     sym = CheckSymmetry(out_l) if check_symmetry else 0
