@@ -28,13 +28,13 @@ there are unreleased changes. It becomes the next release entry.
   work without it, colour names such as `'red'` still need it.
 - Python: wrong input raises a `ValueError` or `TypeError` that names the
   argument and what it needs, not an `AssertionError` or a bare `Exception`.
-- Python: the constructors of properties and primitives, the `Add...`
-  methods of properties and `SetMaterialProperty()` name their keyword
-  arguments in the signature, so `help()` lists them and a misspelled one
-  raises `TypeError`; a stray positional argument is an error (it was
-  ignored).
+- Python: constructors, `Add...` methods and `SetMaterialProperty()` name
+  their keyword arguments, so `help()` lists them and a misspelled one raises
+  `TypeError`; a stray positional argument is an error (it was ignored).
 - Python: `CSPrimPolyhedronReader.GetFilename()` returns a `str` (was
   `bytes`), `CSPrimitives.Update()` its message as plain text.
+- Python: `DefineGrid()` leaves the dict it is given unchanged; it smoothed
+  the lines in it.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read

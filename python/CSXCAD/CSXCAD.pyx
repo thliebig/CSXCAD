@@ -19,19 +19,20 @@
 
 
 """
-This moduld contains the main class ContinuousStructure (CSX).
-
+The structure, :class:`ContinuousStructure`: a model's properties, their
+primitives, the mesh and the background material.
 
 Examples
 --------
-
->>> CSX   = CSXCAD.ContinuousStructure()
->>> metal = CSX.AddMetal('metal')  # create a metal property
->>> box   = CSX.AddBox(metal, [0,0,0, [10,10,10]) # assign a box to the metal property
-
->>> mesh = CSX.GetGrid()            # get a grid instance
->>> mesh.AddLine('x', [-20, 0, 20]) # add some lines in x-direction
->>> mesh.SmoothMeshLines('x', 2.5)  # smooth the mesh
+>>> from CSXCAD import ContinuousStructure
+>>> csx = ContinuousStructure()
+>>> metal = csx.AddMetal('metal')                 # a property: what
+>>> box = metal.AddBox([0, 0, 0], [10, 10, 10])   # a primitive: where
+>>> grid = csx.GetGrid()                          # the mesh
+>>> grid.AddLine('x', [-20, 0, 20])
+>>> grid.SmoothMeshLines('x', 2.5)
+>>> grid.GetQtyLines('x')
+17
 """
 
 cimport CSXCAD.CSXCAD
@@ -41,7 +42,7 @@ from libc.stdint cimport uintptr_t
 import weakref
 from CSXCAD.CSObject cimport CSDestructionCallback, wrapper_destroyed
 from CSXCAD.CSObject cimport resolve_owner, STRUCTURE, BACKGROUNDMATERIAL
-from CSXCAD.Utilities import RegisterWrapperFactory
+from CSXCAD.Utilities import RegisterWrapperFactory, CheckVec
 
 from CSXCAD.CSProperties import CSPropMaterial, CSPropExcitation
 from CSXCAD.CSProperties import CSPropMetal, CSPropConductingSheet
@@ -63,20 +64,26 @@ from pathlib import Path
 
 
 cdef class CSBackgroundMaterial:
+    """
+    The material of the space outside all properties: relative
+    permittivity, relative permeability, electric conductivity (S/m) and
+    magnetic conductivity (Ohm/m), vacuum unless set.
+
+    Get it with ``csx.GetBackgroundMaterial()``; it cannot be created
+    itself.
+
+    Examples
+    --------
+    >>> from CSXCAD import ContinuousStructure
+    >>> bg = ContinuousStructure().GetBackgroundMaterial()
+    >>> bg.SetEpsilon(2.0)
+    >>> bg.GetEpsilon()
+    2.0
+    """
     _instances = weakref.WeakValueDictionary()
     """ Wrapper per live C++ instance, so that looking the same object up twice
     gives the same wrapper. Weak on purpose: a wrapper nobody holds any more must
     be collectable, otherwise it would keep its owner alive forever. """
-    """Background material for the continuous structure.
-
-    Holds the EM properties (epsilon, mue, kappa, sigma) of the simulation
-    background. Obtained via ``ContinuousStructure.GetBackgroundMaterial()``.
-
-    :param epsilon: relative electric permittivity (default 1)
-    :param mue:     relative magnetic permeability (default 1)
-    :param kappa:   electric conductivity in S/m (default 0)
-    :param sigma:   magnetic conductivity in Ohm/m (default 0)
-    """
 
     @staticmethod
     cdef fromPtr(_CSBackgroundMaterial *ptr):
@@ -122,66 +129,140 @@ cdef class CSBackgroundMaterial:
         self.thisptr = NULL
 
     def __init__(self):
+        """
+        Not to be called: get the background material with
+        ``csx.GetBackgroundMaterial()``.
+
+        Raises
+        ------
+        TypeError
+            Always.
+        """
         raise TypeError('CSBackgroundMaterial cannot be instantiated directly; use ContinuousStructure.GetBackgroundMaterial()')
 
-    def GetEpsilon(self):
-        """Get relative electric permittivity."""
+    def GetEpsilon(self) -> float:
+        """
+        Get the relative permittivity.
+
+        Returns
+        -------
+        float
+            The relative permittivity.
+        """
         return self._ptr().GetEpsilon()
 
-    def SetEpsilon(self, val):
-        """Set relative electric permittivity."""
+    def SetEpsilon(self, val: float) -> None:
+        """
+        Set the relative permittivity.
+
+        Parameters
+        ----------
+        val : float
+            The relative permittivity.
+        """
         self._ptr().SetEpsilon(val)
 
-    def GetMue(self):
-        """Get relative magnetic permeability."""
+    def GetMue(self) -> float:
+        """
+        Get the relative permeability.
+
+        Returns
+        -------
+        float
+            The relative permeability.
+        """
         return self._ptr().GetMue()
 
-    def SetMue(self, val):
-        """Set relative magnetic permeability."""
+    def SetMue(self, val: float) -> None:
+        """
+        Set the relative permeability.
+
+        Parameters
+        ----------
+        val : float
+            The relative permeability.
+        """
         self._ptr().SetMue(val)
 
-    def GetKappa(self):
-        """Get electric conductivity in S/m."""
+    def GetKappa(self) -> float:
+        """
+        Get the electric conductivity.
+
+        Returns
+        -------
+        float
+            The conductivity, in S/m.
+        """
         return self._ptr().GetKappa()
 
-    def SetKappa(self, val):
-        """Set electric conductivity in S/m."""
+    def SetKappa(self, val: float) -> None:
+        """
+        Set the electric conductivity.
+
+        Parameters
+        ----------
+        val : float
+            The conductivity, in S/m.
+        """
         self._ptr().SetKappa(val)
 
-    def GetSigma(self):
-        """Get (artificial) magnetic conductivity in Ohm/m."""
+    def GetSigma(self) -> float:
+        """
+        Get the (artificial) magnetic conductivity.
+
+        Returns
+        -------
+        float
+            The magnetic conductivity, in Ohm/m.
+        """
         return self._ptr().GetSigma()
 
-    def SetSigma(self, val):
-        """Set (artificial) magnetic conductivity in Ohm/m."""
+    def SetSigma(self, val: float) -> None:
+        """
+        Set the (artificial) magnetic conductivity.
+
+        Parameters
+        ----------
+        val : float
+            The magnetic conductivity, in Ohm/m.
+        """
         self._ptr().SetSigma(val)
 
-    def Reset(self):
-        """Reset all material parameters to their defaults (vacuum)."""
+    def Reset(self) -> None:
+        """
+        Reset to vacuum.
+        """
         self._ptr().Reset()
 
 
 cdef class ContinuousStructure:
-    """ ContinuousStructure
+    """
+    A model: properties (what things are), their primitives (where they
+    are), a rectilinear mesh and the background material.
 
-    With this class different properties and primitives can be created and a
-    rectengular grid assigned.
-
-    See Also
-    --------
-    CSXCAD.CSProperties
-    CSXCAD.CSPrimitives
-    CSXCAD.CSRectGrid
+    Create the properties with the ``Add...`` methods, e.g. `AddMetal`,
+    `AddMaterial`, `AddExcitation`; create their primitives with the
+    ``Add...`` methods of the property, e.g. ``metal.AddBox(start,
+    stop)``. Coordinates are in drawing units, which the mesh's delta unit
+    gives in metres (`DefineGrid`); where primitives overlap, the higher
+    priority wins. `Write2XML` and `ReadFromXML` save and load the model.
 
     Examples
     --------
-    Create a metal box:
+    A copper strip on a substrate, meshed, queried and saved:
 
-    >>> CSX   = CSXCAD.ContinuousStructure()
-    >>> metal = CSX.AddMetal('metal') # create a metal property with name "metal"
-    >>> start = [0,0,0]
-    >>> stop  = [1,2,1]
-    >>> box   = metal.AddBox(start, stop) # Assign a box to propety "metal"
+    >>> from CSXCAD import ContinuousStructure
+    >>> csx = ContinuousStructure()
+    >>> substrate = csx.AddMaterial('FR4', epsilon=4.3)
+    >>> copper = csx.AddMetal('copper')
+    >>> box = substrate.AddBox([-20, -10, 0], [20, 10, 1.6], priority=0)
+    >>> strip = copper.AddBox([-20, -1.5, 1.6], [20, 1.5, 1.6], priority=10)
+    >>> grid = csx.DefineGrid({'x': [-20, 20], 'y': [-10, -1.5, 1.5, 10], 'z': [0, 1.6]},
+    ...                       unit=1e-3, smooth_mesh_res=0.5)
+    >>> csx.GetPropertyByCoordPriority([0, 0, 1.6]).GetName()
+    'copper'
+    >>> csx.Write2XML('microstrip.xml')
+    True
     """
     _instances = weakref.WeakValueDictionary()
     """ Wrapper per live C++ instance, so that an owned object and a borrowed
@@ -189,7 +270,7 @@ cdef class ContinuousStructure:
     wrapper deletes the C++ instance, and everything owned by the structure
     keeps a reference to it. Weak, \sa CSProperties._instances """
 
-    def __cinit__(self, *args, no_init=False, **kw):
+    def __cinit__(self, *, CoordSystem=None, cs_type=None, no_init=False):
         self.no_init = no_init
         if no_init:
             # wrapping a C++ structure owned by someone else, \sa fromPtr
@@ -198,15 +279,25 @@ cdef class ContinuousStructure:
 
         self._SetPtr(new _ContinuousStructure())
 
-        if 'CoordSystem' in kw:
-            self.SetMeshType(kw['CoordSystem'])
-            del kw['CoordSystem']
-        elif 'cs_type' in kw:
-            self.SetMeshType(kw['cs_type'])
-            del kw['cs_type']
+        if CoordSystem is not None:
+            self.SetMeshType(CoordSystem)
+        elif cs_type is not None:
+            self.SetMeshType(cs_type)
 
-        if len(kw)!=0:
-            raise Exception('Unknown keyword arguments: "{}"'.format(kw))
+    def __init__(self, *, CoordSystem: CoordSystemType | None = None, cs_type: CoordSystemType | None = None, no_init: bool = False):
+        """
+        Create an empty structure.
+
+        Parameters
+        ----------
+        CoordSystem : {0, 1} or CoordinateSystem, optional
+            0 for Cartesian (the default), 1 for cylindrical coordinates
+            (r, a, z), for the mesh and the primitives.
+        cs_type : {0, 1} or CoordinateSystem, optional
+            The same as `CoordSystem`, an older name.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
 
     @staticmethod
     cdef fromPtr(_ContinuousStructure *ptr):
@@ -248,88 +339,161 @@ cdef class ContinuousStructure:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
 
-    def Update(self):
+    def Update(self) -> str:
+        """
+        Evaluate all values of all properties and primitives, and check
+        them.
+
+        Returns
+        -------
+        str
+            The errors found, empty if there are none.
+        """
         return self._ptr().Update().decode('UTF-8')
 
-    def Clear(self):
+    def Clear(self) -> None:
+        """
+        Remove all properties, primitives and mesh lines.
+        """
         return self._ptr().clear()
 
     Reset=Clear
 
-    def Write2XML(self, file:Path|str):
-        """Write geometry to an xml-file
+    def Write2XML(self, file: PathLike) -> bool:
+        """
+        Save the model as XML.
 
-        :param file: Path to the file where to write the data.
+        Parameters
+        ----------
+        file : str or os.PathLike
+            The file; its directory must exist.
+
+        Returns
+        -------
+        bool
+            True on success.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the directory does not exist.
         """
         file = Path(file) # Check that whatever we receive can be interpreted as a path.
         if not file.parent.is_dir():
             raise FileNotFoundError(f'Directory in which file is to be saved does not exist. ')
         return self._ptr().Write2XML(str(file).encode('UTF-8'))
 
-    def ReadFromXML(self, fn):
-        """ ReadFromXML(fn)
-
-        Read geometry from xml-file
-
-        :param fn: str -- file name
+    def ReadFromXML(self, fn: PathLike) -> str:
         """
-        return self._ptr().ReadFromXML(fn.encode('UTF-8')).decode('UTF-8')
+        Load a model from XML, replacing this one.
 
-    def GetParameterSet(self):
+        Parameters
+        ----------
+        fn : str or os.PathLike
+            The file.
+
+        Returns
+        -------
+        str
+            The errors, empty on success.
         """
-        Get the parameter set assigned to this class
+        return self._ptr().ReadFromXML(str(Path(fn)).encode('UTF-8')).decode('UTF-8')
+
+    def GetParameterSet(self) -> ParameterSet:
+        """
+        Get the parameter set of the structure, e.g. to create a property
+        with its constructor.
+
+        Returns
+        -------
+        ParameterSet
+            The parameter set.
         """
         return ParameterSet.fromPtr(self._ptr().GetParameterSet())
 
-    def GetGrid(self):
+    def GetGrid(self) -> CSRectGrid:
         """
-        Get the CSRectGrid assigned to this class.
+        Get the mesh.
 
-        See Also
-        --------
-        CSXCAD.CSRectGrid, DefineGrid
+        Returns
+        -------
+        CSRectGrid
+            The mesh; changing it changes the structure's.
         """
         return CSRectGrid.fromPtr(self._ptr().GetGrid())
 
-    def GetBackgroundMaterial(self):
-        """Get the background material of this structure.
+    def GetBackgroundMaterial(self) -> CSBackgroundMaterial:
+        """
+        Get the background material, the material outside all properties.
 
-        :returns: CSBackgroundMaterial -- background EM material (epsilon, mue, kappa, sigma)
+        Returns
+        -------
+        CSBackgroundMaterial
+            The background material; vacuum unless set.
         """
         return CSBackgroundMaterial.fromPtr(self._ptr().GetBackgroundMaterial())
 
     @property
-    def grid(self):
-        """Get the CSRectGrid, same as calling the `GetGrid` method."""
+    def grid(self) -> CSRectGrid:
+        """The mesh, the same as `GetGrid()`."""
         return self.GetGrid()
 
-    def SetMeshType(self, cs_type):
+    def SetMeshType(self, cs_type: CoordSystemType) -> None:
+        """
+        Set the coordinate system of the mesh and the primitives.
+
+        Parameters
+        ----------
+        cs_type : {0, 1} or CoordinateSystem
+            0 for Cartesian, 1 for cylindrical coordinates (r, a, z).
+        """
         grid = self.GetGrid()
         grid.SetMeshType(cs_type)
         self._ptr().SetCoordInputType(cs_type)
 
-    def GetCoordInputType(self):
+    def GetCoordInputType(self) -> CoordinateSystem:
+        """
+        Get the coordinate system of the primitives.
+
+        Returns
+        -------
+        CoordinateSystem
+            ``CARTESIAN`` (0) or ``CYLINDRICAL`` (1).
+        """
         return self._ptr().GetCoordInputType()
 
-    def DefineGrid(self, mesh, unit, smooth_mesh_res=None):
-        """ DefineGrid(mesh, unit, smooth_mesh_res=None)
+    def DefineGrid(self, mesh: Mapping[Any, Lines], unit: float, smooth_mesh_res: float | None = None) -> CSRectGrid:
+        """
+        Set the mesh in one go, replacing the lines there.
 
-        Assign a mesh lines to the grid assigned to this property.
+        Parameters
+        ----------
+        mesh : dict
+            Lines per direction, e.g. ``{'x': [...], 'y': [...], 'z':
+            [...]}``, in drawing units; the keys are directions as for
+            :meth:`CSRectGrid.SetLines`.
+        unit : float
+            The drawing unit in m, e.g. 1e-3 for mm.
+        smooth_mesh_res : float, optional
+            Fill in lines so that no cell is larger than this, in drawing
+            units, see :func:`CSXCAD.SmoothMeshLines.SmoothMeshLines`.
 
-        :param mesh: (3,) list of mesh lines
-        :param unit: float -- drawing unit
-        :param smooth_mesh_res: an optional mesh smoothing
+        Returns
+        -------
+        CSRectGrid
+            The mesh.
 
-        See Also
+        Examples
         --------
-        CSXCAD.CSRectGrid, GetGrid, CSXCAD.SmoothMeshLines.SmoothMeshLines
-
+        >>> from CSXCAD import ContinuousStructure
+        >>> grid = ContinuousStructure().DefineGrid({'x': [0, 10], 'y': [0, 5], 'z': [0, 1]}, unit=1e-3, smooth_mesh_res=1)
+        >>> grid.GetQtyLines('x'), grid.GetDeltaUnit()
+        (11, 0.001)
         """
         grid = self.GetGrid()
         grid.Clear()
         if smooth_mesh_res is not None:
-            for k in mesh:
-                mesh[k] = SmoothMeshLines(mesh[k], smooth_mesh_res)
+            mesh = {k: SmoothMeshLines(mesh[k], smooth_mesh_res) for k in mesh}
 
         for k in mesh:
             grid.SetLines(k, mesh[k])
@@ -337,153 +501,395 @@ cdef class ContinuousStructure:
         grid.SetDeltaUnit(unit)
         return grid
 
-    def GetQtyProperties(self):
+    def GetQtyProperties(self) -> int:
+        """
+        Get the number of properties.
+
+        Returns
+        -------
+        int
+            The number of properties.
+        """
         return self._ptr().GetQtyProperties()
 
-    def GetQtyPrimitives(self, prop_type=c_CSProperties.ANY):
+    def GetQtyPrimitives(self, prop_type: int = c_CSProperties.ANY) -> int:
+        """
+        Get the number of primitives.
+
+        Parameters
+        ----------
+        prop_type : int
+            Count only those of properties of this type, e.g.
+            ``CSProperties.METAL``; all by default.
+
+        Returns
+        -------
+        int
+            The number of primitives.
+        """
         return self._ptr().GetQtyPrimitives(prop_type)
 
-    def AddMaterial(self, name:str, **kw):
-        """Add a material property with name `name`.
+    def AddMaterial(self, name: str, *, epsilon: Scalar3 | None = None, mue: Scalar3 | None = None, kappa: Scalar3 | None = None, sigma: Scalar3 | None = None, density: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropMaterial:
+        """
+        Add a material.
 
-        See Also
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        epsilon, mue : float or sequence of 3 floats, optional
+            Relative permittivity and permeability; 1 if not given. Three
+            values count only after ``SetIsotropy(False)``, see
+            :class:`CSPropMaterial`.
+        kappa : float or sequence of 3 floats, optional
+            Electric conductivity, in S/m; 0 if not given.
+        sigma : float or sequence of 3 floats, optional
+            Magnetic conductivity, in Ohm/m; 0 if not given.
+        density : float, optional
+            Density, in kg/m^3.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
+
+        Returns
+        -------
+        CSPropMaterial
+            The new material; add its primitives with e.g. ``AddBox``.
+
+        Raises
+        ------
+        TypeError
+            If `name` is not a str.
+
+        Examples
         --------
-        CSXCAD.CSProperties.CSPropMaterial
+        >>> from CSXCAD import ContinuousStructure
+        >>> fr4 = ContinuousStructure().AddMaterial('FR4', epsilon=4.3, kappa=1e-3)
+        >>> fr4.GetMaterialProperty('kappa')
+        0.001
         """
         if not isinstance(name, str):
             raise TypeError(f'`name` must be a str, received object of type {type(name)}. ')
-        return self.__CreateProperty('Material', name, **kw)
+        return self.__CreateProperty('Material', name, epsilon=epsilon, mue=mue, kappa=kappa, sigma=sigma, density=density, color=color, alpha=alpha)
 
-    def AddDiscMaterial(self, name, **kw):
-        """Add a discrete material property with name `name`.
-
-        :param filename: str -- path to the HDF5 file containing the material data
-        :param scale:    float -- spatial scale factor applied to the mesh coordinates (default 1)
-        :param use_db_background: bool -- use database index 0 as background (default True)
-
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropDiscMaterial
+    def AddDiscMaterial(self, name: str, *, filename: str | None = None, filetype: int | None = None, scale: float | None = None, use_db_background: bool | None = None, epsilon: Scalar3 | None = None, mue: Scalar3 | None = None, kappa: Scalar3 | None = None, sigma: Scalar3 | None = None, density: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropDiscMaterial:
         """
-        return self.__CreateProperty('DiscMaterial', name, **kw)
+        Add a discrete material, read from an HDF5 voxel file.
 
-    def AddAbsorbingBC(self, name, **kw):
-        """ AddAbsorbingBC(name, **kw)
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        filename : str, optional
+            The HDF5 file, see :class:`CSPropDiscMaterial`.
+        filetype : int, optional
+            0 for HDF5, the only format.
+        scale : float, optional
+            Factor from the file's mesh to drawing units; 1 if not given.
+        use_db_background : bool, optional
+            Index 0 is a material from the file (True, the default), not
+            the background.
+        epsilon, mue, kappa, sigma, density : optional
+            Values of the material itself, see `AddMaterial`.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
 
-        Add a local absorbing BC with name `name`.
-
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropAbsorbingBC
+        Returns
+        -------
+        CSPropDiscMaterial
+            The new material; add the primitive that bounds it with e.g.
+            ``AddBox``.
         """
+        return self.__CreateProperty('DiscMaterial', name, filename=filename, filetype=filetype, scale=scale, use_db_background=use_db_background, epsilon=epsilon, mue=mue, kappa=kappa, sigma=sigma, density=density, color=color, alpha=alpha)
 
-        return self.__CreateProperty('AbsorbingBC', name, **kw)
-    
-    def AddLumpedElement(self, name, **kw):
-        """ AddLumpedElement(name, **kw)
-
-        Add a lumped element with name `name`.
-
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropLumpedElement
+    def AddAbsorbingBC(self, name: str, *, NormalSignPositive: bool | None = None, PhaseVelocity: float | None = None, AbsorbingBoundaryType: Literal[0, 1, 2] | ABCtype | None = None, color: Color | None = None, alpha: int = 255) -> CSPropAbsorbingBC:
         """
-        return self.__CreateProperty('LumpedElement', name, **kw)
+        Add a local absorbing boundary, on a sheet.
 
-    def AddMetal(self, name:str, **kw):
-        """Add a metal property with name `name`.
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        NormalSignPositive : bool, optional
+            The wave leaves in the positive (True) or the negative direction
+            of the sheet's normal.
+        PhaseVelocity : float, optional
+            Phase velocity of the wave to absorb, in m/s; the speed of
+            light in vacuum by default.
+        AbsorbingBoundaryType : {0, 1, 2} or ABCtype, optional
+            1 for Mur first order, 2 for Mur first order with super
+            absorption.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
 
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropMetal
+        Returns
+        -------
+        CSPropAbsorbingBC
+            The new boundary; add its sheet with ``AddBox``.
         """
-        return self.__CreateProperty('Metal', name, **kw)
+        return self.__CreateProperty('AbsorbingBC', name, NormalSignPositive=NormalSignPositive, PhaseVelocity=PhaseVelocity, AbsorbingBoundaryType=AbsorbingBoundaryType, color=color, alpha=alpha)
 
-    def AddConductingSheet(self, name, **kw):
-        """ AddConductingSheet(name, **kw)
-
-        Add a conducting sheet with name `name`.
-
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropConductingSheet
+    def AddLumpedElement(self, name: str, *, R: float | None = None, L: float | None = None, C: float | None = None, ny: Direction | None = None, caps: bool | None = None, LEtype: Literal[0, 1] | LEtype | None = None, color: Color | None = None, alpha: int = 255) -> CSPropLumpedElement:
         """
-        return self.__CreateProperty('ConductingSheet', name, **kw)
+        Add a lumped element: R, L and C along a direction.
 
-    def AddExcitation(self, name, exc_type, exc_val, **kw):
-        """ AddExcitation(name, exc_type, exc_val, **kw)
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        R : float, optional
+            Resistance, in Ohm.
+        L : float, optional
+            Inductance, in H.
+        C : float, optional
+            Capacitance, in F.
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}, optional
+            The direction of the element.
+        caps : bool, optional
+            Add a metal plate at each end.
+        LEtype : {0, 1} or LEtype, optional
+            0 to put R, L and C in parallel (the default), 1 in series.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
 
-        Add an excitation property with name `name`.
+        Returns
+        -------
+        CSPropLumpedElement
+            The new element; add its box with ``AddBox``.
 
-        See Also
+        Examples
         --------
-        CSXCAD.CSProperties.CSPropExcitation
+        A 50 Ohm resistor along z:
+
+        >>> from CSXCAD import ContinuousStructure
+        >>> res = ContinuousStructure().AddLumpedElement('R1', R=50, ny='z', caps=True)
+        >>> box = res.AddBox([0, 0, 0], [1, 1, 2])
+        >>> res.GetResistance(), res.GetDirection()
+        (50.0, 2)
         """
-        return self.__CreateProperty('Excitation', name, exc_type=exc_type, exc_val=exc_val, **kw)
+        return self.__CreateProperty('LumpedElement', name, R=R, L=L, C=C, ny=ny, caps=caps, LEtype=LEtype, color=color, alpha=alpha)
 
-    def AddProbe(self, name, p_type, **kw):
-        """ AddProbe(name, p_type, **kw)
-
-        Add a probe property with name `name`.
-
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropProbeBox
+    def AddMetal(self, name: str, *, color: Color | None = None, alpha: int = 255) -> CSPropMetal:
         """
-        return self.__CreateProperty('ProbeBox', name, p_type=p_type, **kw)
+        Add a metal, a perfect electric conductor (PEC).
 
-    def AddDump(self, name:str, **kw):
-        """ AddDump(name, **kw)
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
 
-        Add a dump property with name `name`.
-
-        See Also
-        --------
-        CSXCAD.CSProperties.CSPropDumpBox
+        Returns
+        -------
+        CSPropMetal
+            The new metal; add its primitives with e.g. ``AddBox``.
         """
-        return self.__CreateProperty('DumpBox', name, **kw)
+        return self.__CreateProperty('Metal', name, color=color, alpha=alpha)
+
+    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
+        """
+        Add a thin conducting sheet with finite conductivity.
+
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        conductivity : float, optional
+            Conductivity, in S/m, e.g. 56e6 for copper.
+        thickness : float, optional
+            Thickness of the modelled sheet, in m, e.g. 18e-6.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
+
+        Returns
+        -------
+        CSPropConductingSheet
+            The new sheet property; add sheets (2D primitives) to it.
+        """
+        return self.__CreateProperty('ConductingSheet', name, conductivity=conductivity, thickness=thickness, color=color, alpha=alpha)
+
+    def AddExcitation(self, name: str, exc_type: int, exc_val: Vec3, *, delay: float | None = None, weight_file: str | None = None, color: Color | None = None, alpha: int = 255) -> CSPropExcitation:
+        """
+        Add an excitation, a field source.
+
+        Parameters
+        ----------
+        name : str
+            The name of the property.
+        exc_type : int
+            The excitation type; its meaning is the solver's, see
+            :class:`CSPropExcitation`.
+        exc_val : sequence of 3 floats
+            The excitation vector, the amplitude per direction.
+        delay : float, optional
+            Delay of the excitation signal, in s.
+        weight_file : str, optional
+            An HDF5 file with the spatial weighting.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
+
+        Returns
+        -------
+        CSPropExcitation
+            The new excitation; add its primitives with e.g. ``AddBox``.
+        """
+        return self.__CreateProperty('Excitation', name, exc_type=exc_type, exc_val=exc_val, delay=delay, weight_file=weight_file, color=color, alpha=alpha)
+
+    def AddProbe(self, name: str, p_type: int, *, weight: float | None = None, norm_dir: int | None = None, frequency: float | Lines | None = None, mode_function: Sequence[str] | None = None, over_sampling: int | None = None, color: Color | None = None, alpha: int = 255) -> CSPropProbeBox:
+        """
+        Add a probe, a quantity the solver records.
+
+        Parameters
+        ----------
+        name : str
+            The name of the property; the solver names its output after it.
+        p_type : int
+            The probe type; its meaning is the solver's, see
+            :class:`CSPropProbeBox`.
+        weight : float, optional
+            Factor the result is multiplied with; 1 if not given.
+        norm_dir : int, optional
+            Normal direction 0, 1 or 2, for a current probe whose box is not
+            a sheet.
+        frequency : float or sequence of floats, optional
+            Frequencies to record in the frequency domain, in Hz.
+        mode_function : sequence of 3 str, optional
+            Mode function per direction, for mode matching.
+        over_sampling : int, optional
+            Oversampling factor; its meaning is the solver's.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
+
+        Returns
+        -------
+        CSPropProbeBox
+            The new probe; add its primitive with e.g. ``AddBox``.
+        """
+        return self.__CreateProperty('ProbeBox', name, p_type=p_type, weight=weight, norm_dir=norm_dir, frequency=frequency, mode_function=mode_function, over_sampling=over_sampling, color=color, alpha=alpha)
+
+    def AddDump(self, name: str, *, dump_type: int | None = None, dump_mode: int | None = None, file_type: int | None = None, opt_resolution: Vec3 | None = None, sub_sampling: Sequence[int] | None = None, frequency: float | Lines | None = None, p_type: int | None = None, weight: float | None = None, norm_dir: int | None = None, mode_function: Sequence[str] | None = None, over_sampling: int | None = None, color: Color | None = None, alpha: int = 255) -> CSPropDumpBox:
+        """
+        Add a field dump: the solver writes fields to files.
+
+        Parameters
+        ----------
+        name : str
+            The name of the property; the solver names the files after it.
+        dump_type : int, optional
+            What to dump; its meaning is the solver's, see
+            :class:`CSPropDumpBox`.
+        dump_mode : int, optional
+            Interpolation, see :class:`CSPropDumpBox`.
+        file_type : int, optional
+            File format, see :class:`CSPropDumpBox`.
+        opt_resolution : sequence of 3 floats, optional
+            Resolution of the dump per direction, in drawing units, instead
+            of the mesh.
+        sub_sampling : sequence of 3 int, optional
+            Dump only every n-th mesh line per direction.
+        frequency : float or sequence of floats, optional
+            Frequencies to dump, in Hz, for the frequency domain types.
+        p_type, weight, norm_dir, mode_function, over_sampling : optional
+            As for `AddProbe`.
+        color : str or sequence of int, optional
+            Fill and edge colour for display.
+        alpha : int
+            Opacity for `color`, 0 to 255.
+
+        Returns
+        -------
+        CSPropDumpBox
+            The new dump; add its box with ``AddBox``.
+        """
+        return self.__CreateProperty('DumpBox', name, dump_type=dump_type, dump_mode=dump_mode, file_type=file_type, opt_resolution=opt_resolution, sub_sampling=sub_sampling, frequency=frequency, p_type=p_type, weight=weight, norm_dir=norm_dir, mode_function=mode_function, over_sampling=over_sampling, color=color, alpha=alpha)
 
     def __CreateProperty(self, type_str:str, name:str, **kw):
         pset = self.GetParameterSet()
         prop = CSProperties.fromTypeName(type_str, pset, **kw)
         if prop is None:
-            raise RuntimeError(f'Unknown property type: {type_str}')
+            raise ValueError(f'Unknown property type: {type_str}')
         prop.SetName(name)
         self.AddProperty(prop)
         return prop
 
-    def AddProperty(self, CSProperties prop):
-        """ AddProperty(prop)
+    def AddProperty(self, CSProperties prop) -> None:
+        """
+        Add a property created with its constructor, e.g. a
+        :class:`CSPropLorentzMaterial`.
 
-        Add an already created property (`prop`) to this class.
+        The structure takes the property over. It returns None: keep using
+        `prop`.
 
-        Notes
-        -----
-        This class will take ownership of the property.
+        Parameters
+        ----------
+        prop : CSProperties
+            The property.
         """
         self._ptr().AddProperty(prop.thisptr)
         # C++ ownership just changed, so the wrapper has to pick it up
         prop._owner = resolve_owner(prop.thisptr)
 
-    def RemoveProperty(self, CSProperties prop):
+    def RemoveProperty(self, CSProperties prop) -> None:
+        """
+        Take a property out of the structure, without deleting it.
+
+        Parameters
+        ----------
+        prop : CSProperties
+            The property.
+        """
         self._ptr().RemoveProperty(prop.thisptr)
         # C++ ownership just changed, so the wrapper has to pick it up
         prop._owner = resolve_owner(prop.thisptr)
 
-    def DeleteProperty(self, CSProperties prop):
+    def DeleteProperty(self, CSProperties prop) -> None:
+        """
+        Delete a property and its primitives; `prop` cannot be used after.
+
+        Parameters
+        ----------
+        prop : CSProperties
+            The property.
+        """
         self._ptr().DeleteProperty(prop.thisptr)
 
-    def GetProperty(self, index):
-        """ GetProperty(index)
+    def GetProperty(self, index: int) -> CSProperties:
+        """
+        Get one property.
 
-        Get the property at the given index
+        Parameters
+        ----------
+        index : int
+            Index of the property, from 0 in the order they were added.
 
-        See Also
-        --------
-        CSXCAD.ContinuousStructure.GetQtyProperties
+        Returns
+        -------
+        CSProperties
+            The property, of its own class (e.g. CSPropMetal).
+
+        Raises
+        ------
+        IndexError
+            If `index` is out of range.
         """
         if index<0 or index >=self.GetQtyProperties():
-            raise IndexError('Index is out of range')
+            raise IndexError(f'property index {index} out of range for {self.GetQtyProperties()} properties')
         return self._GetProperty(index)
 
     cdef _GetProperty(self, int index):
@@ -491,20 +897,34 @@ cdef class ContinuousStructure:
         _prop = self._ptr().GetProperty(index)
         return CSProperties.fromPtr(_prop)
 
-    def GetAllProperties(self):
-        """ GetAllProperties()
+    def GetAllProperties(self) -> list[CSProperties]:
+        """
+        Get all properties.
 
-        Get a list of all properties
+        Returns
+        -------
+        list of CSProperties
+            The properties, each of its own class, in the order they were
+            added.
         """
         props = []
         for n in range(self.GetQtyProperties()):
             props.append(self._GetProperty(n))
         return props
 
-    def GetPropertiesByName(self, name):
-        """ GetPropertiesByName(name)
+    def GetPropertiesByName(self, name: str) -> list[CSProperties]:
+        """
+        Get the properties with a name.
 
-        Get all the property specifed by their name
+        Parameters
+        ----------
+        name : str
+            The name.
+
+        Returns
+        -------
+        list of CSProperties
+            The properties of that name; names need not be unique.
         """
         return self.__GetPropertiesByName(name.encode('UTF-8'))
 
@@ -522,10 +942,20 @@ cdef class ContinuousStructure:
 
         return props
 
-    def GetPropertyByType(self, prop_type):
-        """ GetPropertyByType(prop_type)
+    def GetPropertyByType(self, prop_type: int) -> list[CSProperties]:
+        """
+        Get the properties of a type.
 
-        Get a list of properties specified by their type
+        Parameters
+        ----------
+        prop_type : int
+            The type, e.g. ``CSProperties.METAL``; types are flags, a
+            property matches if it has any of them.
+
+        Returns
+        -------
+        list of CSProperties
+            The properties of that type.
         """
         return self.__GetPropertyByType(prop_type)
 
@@ -543,25 +973,51 @@ cdef class ContinuousStructure:
 
         return props
 
-    def SetDrawingTolerance(self, tol):
-        """ SetDrawingTolerance(tol)
+    def SetDrawingTolerance(self, tol: float) -> None:
+        """
+        Set the drawing tolerance: a coordinate closer to a primitive than
+        this counts as inside it, e.g. for `GetPropertyByCoordPriority`. A
+        solver usually sets it from its mesh.
 
-        A coordinate closer to a primitive than `tol` (drawing units) is
-        inside it, e.g. for :meth:`GetPropertyByCoordPriority`. openEMS sets
-        it from the mesh. Only polyhedra use it so far.
+        Parameters
+        ----------
+        tol : float
+            The tolerance, in drawing units.
         """
         self._ptr().SetDrawingTolerance(tol)
 
-    def GetDrawingTolerance(self):
-        """ GetDrawingTolerance()
+    def GetDrawingTolerance(self) -> float:
+        """
+        Get the drawing tolerance, see `SetDrawingTolerance`.
 
-        See :meth:`SetDrawingTolerance`.
+        Returns
+        -------
+        float
+            The tolerance, in drawing units.
         """
         return self._ptr().GetDrawingTolerance()
 
-    def GetPropertyByCoordPriority(self, coord, prop_type=c_CSProperties.ANY, markFoundAsUsed=False):
-        """ GetPropertyByCoordPriority(coord, prop_type=None, markFoundAsUsed=False)
+    def GetPropertyByCoordPriority(self, coord: Vec3, prop_type: int = c_CSProperties.ANY, markFoundAsUsed: bool = False) -> CSProperties | None:
         """
+        Find the property at a coordinate: of all primitives there, the
+        one with the highest priority.
+
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The coordinate, in drawing units.
+        prop_type : int
+            Look only at properties of this type, e.g.
+            ``CSProperties.METAL``; all by default.
+        markFoundAsUsed : bool
+            Set the used flag of the primitive found.
+
+        Returns
+        -------
+        CSProperties or None
+            The property, None if no primitive is there.
+        """
+        CheckVec(coord, 'coord')
         cdef double _coord[3]
         for n in range(3):
             _coord[n] = coord[n]
@@ -572,10 +1028,22 @@ cdef class ContinuousStructure:
         cdef _CSProperties *_prop = self._ptr().GetPropertyByCoordPriority(coord, prop_type, markFoundAsUsed, &prim)
         return CSProperties.fromPtr(_prop)
 
-    def GetAllPrimitives(self, sort=False, prop_type=c_CSProperties.ANY):
-        """ GetAllPrimitives(sort, prop_type)
+    def GetAllPrimitives(self, sort: bool = False, prop_type: int = c_CSProperties.ANY) -> list[CSPrimitives]:
+        """
+        Get all primitives of all properties.
 
-        Get a list of all primitives.
+        Parameters
+        ----------
+        sort : bool
+            Sort them by priority, the highest first.
+        prop_type : int
+            Only those of properties of this type, e.g.
+            ``CSProperties.METAL``; all by default.
+
+        Returns
+        -------
+        list of CSPrimitives
+            The primitives, each of its own class.
         """
         return self.__GetAllPrimitives(sort, prop_type)
 
