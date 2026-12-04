@@ -16,6 +16,9 @@ there are unreleased changes. It becomes the next release entry.
 
 ### Added
 
+- Python: `print(csx)` shows the whole model as a tree, properties with
+  their primitives and the mesh; properties, primitives, the mesh and
+  transformations show their main values when printed.
 - `CSPropDiscMaterial::GetPolyDataModel()` returns the discrete-material
   surface as plain point and quad arrays, in structure coordinates or in the
   mesh coordinates of the data file, and as numpy arrays in Python.

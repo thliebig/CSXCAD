@@ -21,6 +21,14 @@
 Helpers shared by the CSXCAD modules: direction names and argument checks.
 """
 
+import numpy as np
+
+def _fmt(v):
+    """ Short text of a number or of numbers, for the reprs. """
+    if np.ndim(v) == 0:
+        return '{:g}'.format(float(v))
+    return '[' + ', '.join(_fmt(x) for x in v) + ']'
+
 def CheckNyDir(ny: Direction) -> int:
     """
     Translate a direction into its index 0, 1 or 2.

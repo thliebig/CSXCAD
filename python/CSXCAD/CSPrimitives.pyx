@@ -50,11 +50,15 @@ import weakref
 from libcpp.vector cimport vector
 
 cimport CSXCAD.CSPrimitives
-from CSXCAD.Utilities import CheckNyDir, GetMultiDirs, CheckVec
+from CSXCAD.Utilities import CheckNyDir, GetMultiDirs, CheckVec, _fmt
 from CSXCAD import CSRectGrid
 from CSXCAD.CSObject cimport CSDestructionCallback, wrapper_destroyed
 from CSXCAD.CSObject cimport resolve_owner, PRIMITIVE
 from CSXCAD.Utilities import RegisterWrapperFactory
+
+
+def _dir_name(ny):
+    return repr('xyz'[ny]) if 0 <= ny < 3 else str(ny)
 
 
 cdef _check_parents(ParameterSet pset, CSProperties prop):
@@ -225,6 +229,25 @@ cdef class CSPrimitives:
         if self.thisptr == NULL:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
+
+    def __repr__(self):
+        return self._repr(True)
+
+    def _repr(self, with_prop):
+        """ The repr, with or without the property (in a structure's tree). """
+        if self.thisptr == NULL:
+            return f'<{type(self).__name__}, deleted>'
+        items = self._repr_items() + [f'priority={self.GetPriority()}']
+        if self.HasTransform():
+            items.append('transform=True')
+        if with_prop:
+            prop = self.GetProperty()
+            if prop is not None:
+                items.append(f'property={prop.GetName()!r}')
+        return f'{type(self).__name__}({", ".join(items)})'
+
+    def _repr_items(self):
+        return []
 
     def GetCopy(self, CSProperties prop=None) -> CSPrimitives:
         """
@@ -560,6 +583,8 @@ cdef class CSPrimPoint(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'coord={_fmt(self.GetCoord())}']
     def SetCoord(self, coord: Vec3) -> None:
         """
         Set the coordinate of the point.
@@ -639,6 +664,8 @@ cdef class CSPrimBox(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'start={_fmt(self.GetStart())}', f'stop={_fmt(self.GetStop())}']
     def SetStart(self, coord: Vec3) -> None:
         """
         Set the first corner.
@@ -748,6 +775,8 @@ cdef class CSPrimCylinder(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'start={_fmt(self.GetStart())}', f'stop={_fmt(self.GetStop())}', f'radius={_fmt(self.GetRadius())}']
     def SetStart(self, coord: Vec3) -> None:
         """
         Set the start of the axis.
@@ -872,6 +901,8 @@ cdef class CSPrimCylindricalShell(CSPrimCylinder):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return super(CSPrimCylindricalShell, self)._repr_items() + [f'shell_width={_fmt(self.GetShellWidth())}']
     def SetShellWidth(self, val: float) -> None:
         """
         Set the thickness of the shell.
@@ -936,6 +967,8 @@ cdef class CSPrimSphere(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'center={_fmt(self.GetCenter())}', f'radius={_fmt(self.GetRadius())}']
     def SetCenter(self, coord: Vec3) -> None:
         """
         Set the center.
@@ -1030,6 +1063,8 @@ cdef class CSPrimSphericalShell(CSPrimSphere):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return super(CSPrimSphericalShell, self)._repr_items() + [f'shell_width={_fmt(self.GetShellWidth())}']
     def SetShellWidth(self, val: float) -> None:
         """
         Set the thickness of the shell.
@@ -1122,6 +1157,8 @@ cdef class CSPrimPolygon(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'points=<2x{self.GetQtyCoords()}>', f'norm_dir={_dir_name(self.GetNormDir())}', f'elevation={_fmt(self.GetElevation())}']
     def SetCoords(self, x0: Lines, x1: Lines) -> None:
         """
         Set the corners, replacing the existing ones.
@@ -1291,6 +1328,8 @@ cdef class CSPrimLinPoly(CSPrimPolygon):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return super(CSPrimLinPoly, self)._repr_items() + [f'length={_fmt(self.GetLength())}']
     def SetLength(self, val: float) -> None:
         """
         Set the length of the extrusion.
@@ -1384,6 +1423,8 @@ cdef class CSPrimRotPoly(CSPrimPolygon):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return super(CSPrimRotPoly, self)._repr_items() + [f'rot_axis={_dir_name(self.GetRotAxisDir())}', f'angle={_fmt(self.GetAngle())}']
     def SetRotAxisDir(self, ny: Direction) -> None:
         """
         Set the rotation axis.
@@ -1487,6 +1528,8 @@ cdef class CSPrimCurve(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'points=<3x{self.GetNumberOfPoints()}>']
     def AddPoint(self, point: Vec3) -> None:
         """
         Append a point.
@@ -1618,6 +1661,8 @@ cdef class CSPrimWire(CSPrimCurve):
             raise
 
 
+    def _repr_items(self):
+        return super(CSPrimWire, self)._repr_items() + [f'radius={_fmt(self.GetWireRadius())}']
     def SetWireRadius(self, val: float) -> None:
         """
         Set the radius.
@@ -1689,6 +1734,8 @@ cdef class CSPrimPolyhedron(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'vertices={self.GetNumVertices()}', f'faces={self.GetNumFaces()}']
     def Reset(self) -> None:
         """
         Remove all vertices and faces.
@@ -1865,6 +1912,8 @@ cdef class CSPrimPolyhedronReader(CSPrimPolyhedron):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'filename={self.GetFilename()!r}']
     def SetFilename(self, fn: str) -> None:
         """
         Set the file to read, and the file type from its extension.
@@ -1985,6 +2034,8 @@ cdef class CSPrimMultiBox(CSPrimitives):
             _discard(self)
             raise
 
+    def _repr_items(self):
+        return [f'boxes={self.GetQtyBoxes()}']
     def AddBox(self, start: Vec3, stop: Vec3) -> CSPrimMultiBox:
         """
         Add a box.

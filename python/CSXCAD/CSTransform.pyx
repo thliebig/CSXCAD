@@ -27,7 +27,7 @@ A primitive's transformation is applied to its coordinates; get it with
 import numpy as np
 from CSXCAD.ParameterObjects cimport ParameterSet
 cimport CSXCAD.CSTransform
-from CSXCAD.Utilities import CheckNyDir, CheckVec
+from CSXCAD.Utilities import CheckNyDir, CheckVec, _fmt
 from libc.stdint cimport uintptr_t
 import weakref
 from CSXCAD.CSObject cimport CSDestructionCallback, wrapper_destroyed
@@ -123,6 +123,13 @@ cdef class CSTransform:
         if self.thisptr == NULL:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
+
+    def __repr__(self):
+        if self.thisptr == NULL:
+            return '<CSTransform, deleted>'
+        if not self.HasTransform():
+            return 'CSTransform(identity)'
+        return f'CSTransform(matrix={_fmt(self.GetMatrix())})'
 
     def copy(self) -> CSTransform:
         """

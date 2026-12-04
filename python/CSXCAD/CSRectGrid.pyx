@@ -23,7 +23,7 @@ The rectilinear mesh of a ContinuousStructure (``csx.GetGrid()``).
 
 import numpy as np
 cimport CSXCAD.CSRectGrid
-from CSXCAD.Utilities import CheckNyDir
+from CSXCAD.Utilities import CheckNyDir, _fmt
 from CSXCAD.SmoothMeshLines import SmoothMeshLines
 from libc.stdint cimport uintptr_t
 import weakref
@@ -128,6 +128,25 @@ cdef class CSRectGrid:
         if self.thisptr == NULL:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
+
+    def __repr__(self):
+        if self.thisptr == NULL:
+            return '<CSRectGrid, deleted>'
+        cylindrical = self.GetMeshType() == CYLINDRICAL
+        names = 'raz' if cylindrical else 'xyz'
+        items = []
+        for n in range(3):
+            N = self.GetQtyLines(n)
+            if N == 0:
+                items.append(f'{names[n]}=0 lines')
+            elif N == 1:
+                items.append(f'{names[n]}=1 line [{_fmt(self.GetLine(n, 0))}]')
+            else:
+                items.append(f'{names[n]}={N} lines [{_fmt(self.GetLine(n, 0))} .. {_fmt(self.GetLine(n, -1))}]')
+        items.append(f'unit={_fmt(self.GetDeltaUnit())}')
+        if cylindrical:
+            items.append('CoordSystem=1')
+        return f'CSRectGrid({", ".join(items)})'
 
     def SetMeshType(self, cs_type: CoordSystemType) -> None:
         """
