@@ -28,8 +28,11 @@ there are unreleased changes. It becomes the next release entry.
   work without it, colour names such as `'red'` still need it.
 - Python: wrong input raises a `ValueError` or `TypeError` that names the
   argument and what it needs, not an `AssertionError` or a bare `Exception`.
-- Python: the primitive constructors name their keyword arguments in the
-  signature; a stray positional argument is an error (it was ignored).
+- Python: the constructors of properties and primitives, the `Add...`
+  methods of properties and `SetMaterialProperty()` name their keyword
+  arguments in the signature, so `help()` lists them and a misspelled one
+  raises `TypeError`; a stray positional argument is an error (it was
+  ignored).
 - Python: `CSPrimPolyhedronReader.GetFilename()` returns a `str` (was
   `bytes`), `CSPrimitives.Update()` its message as plain text.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
