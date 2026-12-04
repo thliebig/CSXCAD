@@ -36,6 +36,8 @@ there are unreleased changes. It becomes the next release entry.
   `bytes`), `CSPrimitives.Update()` its message as plain text.
 - Python: `DefineGrid()` leaves the dict it is given unchanged; it smoothed
   the lines in it.
+- Python: `SmoothMeshLines()` raises `TypeError` for an unknown keyword
+  argument; it ignored it.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read
