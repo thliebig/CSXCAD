@@ -29,8 +29,11 @@ there are unreleased changes. It becomes the next release entry.
 - Python: wrong input raises a `ValueError` or `TypeError`, not an
   `AssertionError` or a bare `Exception`; for vectors and directions the
   message names the argument and what it needs.
-- Python: the primitive constructors name their keyword arguments in the
-  signature; a stray positional argument is an error (it was ignored).
+- Python: the constructors of properties and primitives, the `Add...`
+  methods of properties and `SetMaterialProperty()` name their keyword
+  arguments in the signature, so `help()` lists them and a misspelled one
+  raises `TypeError`; a stray positional argument is an error (it was
+  ignored).
 - Python: `CSPrimPolyhedronReader.GetFilename()` returns a `str` (was
   `bytes`), `CSPrimitives.Update()` its message as plain text.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
