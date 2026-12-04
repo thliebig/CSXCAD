@@ -24,6 +24,7 @@ cdef extern from "CSXCAD/ParameterObjects.h":
             _ParameterSet() except +
             void PrintSelf()
             bool GetModified()
+            size_t GetQtyParameter()
 
 cdef class ParameterSet:
     cdef _ParameterSet *thisptr

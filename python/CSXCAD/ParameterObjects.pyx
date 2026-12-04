@@ -98,4 +98,9 @@ cdef class ParameterSet:
             if not self.no_init:
                 del self.thisptr
 
+    def __repr__(self):
+        if self.thisptr == NULL:
+            return '<ParameterSet, deleted>'
+        return f'ParameterSet(parameters={self.thisptr.GetQtyParameter()})'
+
 RegisterWrapperFactory(PARAMETERSET, ParameterSet._from_address)

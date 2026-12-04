@@ -46,7 +46,7 @@ cimport CSXCAD.CSProperties
 cimport CSXCAD.CSPrimitives as c_CSPrimitives
 from CSXCAD.CSPrimitives import CSPrimitives
 from CSXCAD.CSTransform cimport _CSTransform, CSTransform
-from CSXCAD.Utilities import CheckNyDir, CheckVec
+from CSXCAD.Utilities import CheckNyDir, CheckVec, _fmt
 from CSXCAD.CSObject cimport CSDestructionCallback, wrapper_destroyed
 from CSXCAD.CSObject cimport resolve_owner, PROPERTY
 from CSXCAD.Utilities import RegisterWrapperFactory
@@ -314,6 +314,15 @@ cdef class CSProperties:
         if self.thisptr == NULL:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
+
+    def __repr__(self):
+        if self.thisptr == NULL:
+            return f'<{type(self).__name__}, deleted>'
+        items = [repr(self.GetName())] + self._repr_items() + [f'primitives={self.GetQtyPrimitives()}']
+        return f'{type(self).__name__}({", ".join(items)})'
+
+    def _repr_items(self):
+        return []
 
     def GetCopy(self, incl_prim: bool = False) -> CSProperties:
         """
@@ -1040,6 +1049,19 @@ cdef class CSPropMaterial(CSProperties):
 
         super(CSPropMaterial, self).__init__(pset, name=name, color=color, alpha=alpha)
 
+    def _repr_items(self):
+        items = []
+        for k, default in (('epsilon', 1), ('mue', 1), ('kappa', 0), ('sigma', 0)):
+            v = self.GetMaterialProperty(k)
+            if np.any(np.asarray(v) != default):
+                items.append(f'{k}={_fmt(v)}')
+        if not self.GetIsotropy():
+            items.append('isotropic=False')
+        density = self.GetMaterialProperty('density')
+        if density != 0:
+            items.append(f'density={_fmt(density)}')
+        return items
+
     def SetIsotropy(self, val: bool) -> None:
         """
         Set whether the material is isotropic.
@@ -1305,6 +1327,12 @@ cdef class CSPropAbsorbingBC(CSProperties):
 
         super(CSPropAbsorbingBC, self).__init__(pset, name=name, color=color, alpha=alpha)
 
+    def _repr_items(self):
+        items = [f'AbsorbingBoundaryType={self.GetAbsorbingBoundaryType()}', f'PhaseVelocity={_fmt(self.GetPhaseVelocity())}']
+        if not self.GetNormalSignPositive():
+            items.append('NormalSignPositive=False')
+        return items
+
     def SetNormalSignPositive(self, val: bool) -> None:
         """
         Set the sign of the normal.
@@ -1446,6 +1474,18 @@ cdef class CSPropLumpedElement(CSProperties):
         self.SetLEtype(LE_PARALLEL if LEtype is None else LEtype)
 
         super(CSPropLumpedElement, self).__init__(pset, name=name, color=color, alpha=alpha)
+
+    def _repr_items(self):
+        items = []
+        for k, v in (('R', self.GetResistance()), ('L', self.GetInductance()), ('C', self.GetCapacity())):
+            if not np.isnan(v):
+                items.append(f'{k}={_fmt(v)}')
+        if self.GetDirection() >= 0:
+            items.append(f"ny={'xyz'[self.GetDirection()]!r}")
+        items.append(f'caps={self.GetCaps()}')
+        if self.GetLEtype() != 0:
+            items.append(f'LEtype={self.GetLEtype()}')
+        return items
 
     def SetResistance(self, val: float) -> None:
         """
@@ -1657,6 +1697,9 @@ cdef class CSPropConductingSheet(CSPropMetal):
             self.SetThickness(thickness)
         super(CSPropConductingSheet, self).__init__(pset, name=name, color=color, alpha=alpha)
 
+    def _repr_items(self):
+        return [f'conductivity={_fmt(self.GetConductivity())}', f'thickness={_fmt(self.GetThickness())}']
+
     def SetConductivity(self, val: float) -> None:
         """
         Set the conductivity.
@@ -1767,6 +1810,14 @@ cdef class CSPropExcitation(CSProperties):
         if weight_file is not None:
             self.SetWeightFile(weight_file)
         super(CSPropExcitation, self).__init__(pset, name=name, color=color, alpha=alpha)
+
+    def _repr_items(self):
+        items = [f'exc_type={self.GetExcitType()}', f'exc_val={_fmt(self.GetExcitation())}']
+        if self.GetDelay() != 0:
+            items.append(f'delay={_fmt(self.GetDelay())}')
+        if not self.GetEnabled():
+            items.append('enabled=False')
+        return items
 
     def SetExcitType(self, val: int) -> None:
         """
@@ -2114,6 +2165,16 @@ cdef class CSPropProbeBox(CSProperties):
             self.SetModeFunction(mode_function)
         super(CSPropProbeBox, self).__init__(pset, name=name, color=color, alpha=alpha)
 
+    def _repr_items(self):
+        items = [f'p_type={self.GetProbeType()}']
+        if self.GetWeighting() != 1:
+            items.append(f'weight={_fmt(self.GetWeighting())}')
+        if self.GetNormalDir() >= 0:
+            items.append(f'norm_dir={self.GetNormalDir()}')
+        if self.GetFrequencyCount():
+            items.append(f'frequencies={self.GetFrequencyCount()}')
+        return items
+
     def SetProbeType(self, val: int) -> None:
         """
         Set the probe type.
@@ -2456,6 +2517,12 @@ cdef class CSPropDumpBox(CSPropProbeBox):
             self.SetSubSampling(sub_sampling)
         super(CSPropDumpBox, self).__init__(pset, p_type=p_type, weight=weight, norm_dir=norm_dir, frequency=frequency, mode_function=mode_function, over_sampling=over_sampling, name=name, color=color, alpha=alpha)
 
+    def _repr_items(self):
+        items = [f'dump_type={self.GetDumpType()}', f'dump_mode={self.GetDumpMode()}', f'file_type={self.GetFileType()}']
+        if self.GetFrequencyCount():
+            items.append(f'frequencies={self.GetFrequencyCount()}')
+        return items
+
     def SetDumpType(self, val: int) -> None:
         """
         Set what to dump.
@@ -2621,6 +2688,9 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
         if order is not None:
             self.SetDispersionOrder(order)
         super(CSPropDispersiveMaterial, self).__init__(pset, epsilon=epsilon, mue=mue, kappa=kappa, sigma=sigma, density=density, name=name, color=color, alpha=alpha)
+
+    def _repr_items(self):
+        return [f'order={self.GetDispersionOrder()}'] + super(CSPropDispersiveMaterial, self)._repr_items()
 
     def GetDispersionOrder(self) -> int:
         """
@@ -3128,6 +3198,12 @@ cdef class CSPropDiscMaterial(CSPropMaterial):
         if use_db_background is not None:
             self.SetUseDataBaseForBackground(use_db_background)
         super(CSPropDiscMaterial, self).__init__(pset, epsilon=epsilon, mue=mue, kappa=kappa, sigma=sigma, density=density, name=name, color=color, alpha=alpha)
+
+    def _repr_items(self):
+        items = [f'filename={self.GetFilename()!r}']
+        if self.GetScale() != 1:
+            items.append(f'scale={_fmt(self.GetScale())}')
+        return items + super(CSPropDiscMaterial, self)._repr_items()
 
     def SetFilename(self, fn: str) -> None:
         """

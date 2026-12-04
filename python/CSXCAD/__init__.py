@@ -33,6 +33,10 @@ go, :func:`CSXCAD.SmoothMeshLines.SmoothMeshLines` fills in lines.
 XML: ``csx.Write2XML(file)`` and ``csx.ReadFromXML(file)``, the format the
 Octave/MATLAB interface of CSXCAD writes too.
 
+Checking: ``print(csx)`` shows the whole model as a tree, properties with
+their primitives and the mesh; the repr of a property, primitive, mesh or
+transformation shows its main values.
+
 Examples
 --------
 >>> from CSXCAD import ContinuousStructure

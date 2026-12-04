@@ -42,7 +42,7 @@ from libc.stdint cimport uintptr_t
 import weakref
 from CSXCAD.CSObject cimport CSDestructionCallback, wrapper_destroyed
 from CSXCAD.CSObject cimport resolve_owner, STRUCTURE, BACKGROUNDMATERIAL
-from CSXCAD.Utilities import RegisterWrapperFactory, CheckVec
+from CSXCAD.Utilities import RegisterWrapperFactory, CheckVec, _fmt
 
 from CSXCAD.CSProperties import CSPropMaterial, CSPropExcitation
 from CSXCAD.CSProperties import CSPropMetal, CSPropConductingSheet
@@ -139,6 +139,12 @@ cdef class CSBackgroundMaterial:
             Always.
         """
         raise TypeError('CSBackgroundMaterial cannot be instantiated directly; use ContinuousStructure.GetBackgroundMaterial()')
+
+    def __repr__(self):
+        if self.thisptr == NULL:
+            return '<CSBackgroundMaterial, deleted>'
+        return (f'CSBackgroundMaterial(epsilon={_fmt(self.GetEpsilon())}, mue={_fmt(self.GetMue())}, '
+                f'kappa={_fmt(self.GetKappa())}, sigma={_fmt(self.GetSigma())})')
 
     def GetEpsilon(self) -> float:
         """
@@ -338,6 +344,35 @@ cdef class ContinuousStructure:
         if self.thisptr == NULL:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
+
+    def __repr__(self):
+        if self.thisptr == NULL:
+            return '<ContinuousStructure, deleted>'
+        grid = self.GetGrid()
+        lines = 'x'.join(str(grid.GetQtyLines(n)) for n in range(3))
+        items = [f'properties={self.GetQtyProperties()}', f'primitives={self.GetQtyPrimitives()}',
+                 f'grid={lines}', f'unit={_fmt(grid.GetDeltaUnit())}']
+        if self.GetCoordInputType() == 1:
+            items.append('CoordSystem=1')
+        return f'ContinuousStructure({", ".join(items)})'
+
+    def __str__(self):
+        """ The whole model as a tree: properties, their primitives, the mesh. """
+        if self.thisptr == NULL:
+            return repr(self)
+        out = [repr(self)]
+        bg = self.GetBackgroundMaterial()
+        if (bg.GetEpsilon(), bg.GetMue(), bg.GetKappa(), bg.GetSigma()) != (1, 1, 0, 0):
+            out.append('  ' + repr(bg))
+        for prop in self.GetAllProperties():
+            out.append('  ' + repr(prop))
+            n_prim = prop.GetQtyPrimitives()
+            for n in range(min(n_prim, 10)):
+                out.append('    ' + prop.GetPrimitive(n)._repr(False))
+            if n_prim > 10:
+                out.append(f'    ... and {n_prim - 10} more')
+        out.append('  ' + repr(self.GetGrid()))
+        return '\n'.join(out)
 
     def Update(self) -> str:
         """
