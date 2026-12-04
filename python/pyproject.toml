@@ -39,7 +39,7 @@ authors = [
 maintainers = [
     {name = "Thorsten Liebig", email = "Thorsten.Liebig@gmx.de"}
 ]
-description = "Python interface for the CSXCAD library"
+description = "Python interface of CSXCAD: 3D geometry and materials for electromagnetic simulation"
 readme = "README.md"
 classifiers = [
     'Development Status :: 3 - Alpha',
@@ -59,3 +59,4 @@ Homepage = "https://openems.de"
 Documentation = "https://docs.openems.de"
 Repository = "https://github.com/thliebig/CSXCAD.git"
 "Bug Tracker" = "https://github.com/thliebig/CSXCAD/issues"
+Changelog = "https://github.com/thliebig/CSXCAD/blob/master/CHANGELOG.md"

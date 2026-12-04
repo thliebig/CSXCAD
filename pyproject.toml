@@ -15,7 +15,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "CSXCAD"
 dynamic = ["version"]
-description = "Python interface for the CSXCAD library"
+description = "Python interface of CSXCAD: 3D geometry and materials for electromagnetic simulation"
 readme = "python/PYPI.md"
 license = "LGPL-3.0-or-later"
 license-files = [
@@ -57,6 +57,7 @@ Homepage = "https://openems.de"
 Documentation = "https://docs.openems.de"
 Repository = "https://github.com/thliebig/CSXCAD.git"
 "Bug Tracker" = "https://github.com/thliebig/CSXCAD/issues"
+Changelog = "https://github.com/thliebig/CSXCAD/blob/master/CHANGELOG.md"
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
