@@ -16,23 +16,29 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
+"""
+Primitives: the shapes that place a property in space.
 
-"""CSXCAD.CSPrimitives
-Module for all Primitives
+A primitive belongs to one property and is usually made by it, e.g.
+``metal.AddBox(start, stop)``; constructing one directly,
+``CSPrimBox(pset, metal, start=..., stop=...)``, does the same.
 
-Notes
------
-It is not usually necessary to create primitives manually, but instead
-use the ContinuousStructure object to create primitives using the
-e.g. AddBox or AddCylinder methods.
+Coordinates are in drawing units (``CSRectGrid.SetDeltaUnit``). In a
+structure with cylindrical coordinates (``CoordSystem=1``) they are
+(r, a, z), with the angle a in radians.
+
+Where primitives of different properties overlap, the higher priority wins;
+give overlapping primitives different priorities, for equal ones the result
+is not defined.
 
 Examples
 --------
-Create a metal box:
-
->>> pset  = ParameterObjects.ParameterSet()
->>> metal = CSProperties.CSPropMetal(pset)
->>> box   = CSPrimitives.CSPrimBox(pset, metal)
+>>> from CSXCAD import ContinuousStructure
+>>> csx = ContinuousStructure()
+>>> metal = csx.AddMetal('metal')
+>>> box = metal.AddBox([0, 0, 0], [1, 2, 3], priority=10)
+>>> box.GetStop().tolist()
+[1.0, 2.0, 3.0]
 """
 
 import numpy as np
@@ -44,35 +50,78 @@ import weakref
 from libcpp.vector cimport vector
 
 cimport CSXCAD.CSPrimitives
-from CSXCAD.Utilities import CheckNyDir, GetMultiDirs
+from CSXCAD.Utilities import CheckNyDir, GetMultiDirs, CheckVec
 from CSXCAD import CSRectGrid
 from CSXCAD.CSObject cimport CSDestructionCallback, wrapper_destroyed
 from CSXCAD.CSObject cimport resolve_owner, PRIMITIVE
 from CSXCAD.Utilities import RegisterWrapperFactory
 
 
+cdef _check_parents(ParameterSet pset, CSProperties prop):
+    if pset is None or prop is None:
+        raise TypeError('a primitive needs a ParameterSet and a property, not None; '
+                        'prop.AddBox() and the like give it both')
+
+
+cdef _discard(CSPrimitives prim):
+    # Delete the C++ primitive of a constructor that failed: it is attached
+    # to its property from the start, which would keep it in the model.
+    cdef _CSPrimitives *ptr = prim.thisptr
+    if ptr != NULL:
+        prim.thisptr = NULL
+        del ptr
+
+
+PrimitiveType.__doc__ = """
+The type of a primitive, one per primitive class, e.g. ``BOX`` for
+:class:`CSPrimBox`; ``GetType()`` returns it as an int.
+"""
+
+
 cdef class CSPrimitives:
+    """
+    Base class of all primitives; it cannot be created itself.
+
+    Every primitive has a priority, an optional transformation and belongs
+    to one property.
+    """
     _instances = weakref.WeakValueDictionary()
     """ Wrapper per live C++ instance, so that looking the same object up twice
     gives the same wrapper. Weak on purpose: a wrapper nobody holds any more must
     be collectable, otherwise it would keep its owner alive forever. """
-    """
-    Virtual base class for all primitives, cannot be created!
 
-    """
     @staticmethod
     def fromType(prim_type, pset, prop, no_init=False, **kw):
-        """ fromType(prim_type, pset, prop, no_init=False, **kw)
+        """
+        Internal: create a primitive of the given type.
 
-        Create a primtive specified by the `prim_type`
+        Parameters
+        ----------
+        prim_type : int
+            The primitive type, e.g. ``CSPrimitives.BOX``.
+        pset : ParameterSet
+            Parameter set of the new primitive.
+        prop : CSProperties
+            The property it belongs to.
+        no_init : bool
+            Create only the Python object, without a C++ object.
+        **kw
+            The keywords of the primitive's constructor.
 
-        :param prim_type: Primitive type
-        :param pset: ParameterSet to assign to the new primitive
-        :param prop: CSProperty to assign to the new primitive
-        :param no_init: do not create an actual C++ instance
+        Returns
+        -------
+        CSPrimitives
+            The new primitive.
+
+        Raises
+        ------
+        ValueError
+            For an unknown type.
+        NotImplementedError
+            For ``USERDEFINED``.
         """
         if no_init and len(kw)!=0:
-            raise Exception('Unable to not init a primitive and set kw options!')
+            raise ValueError('fromType: a primitive created with no_init=True takes no other keywords')
         prim = None
         if prim_type == POINT:
             prim = CSPrimPoint(pset, prop, no_init=no_init, **kw)
@@ -101,11 +150,11 @@ cdef class CSPrimitives:
         elif prim_type == WIRE:
             prim = CSPrimWire(pset, prop, no_init=no_init, **kw)
         elif prim_type == USERDEFINED:
-            raise Exception('Primitive type "USERDEFINED" not yet implemented!')
+            raise NotImplementedError('Primitive type "USERDEFINED" not yet implemented!')
         elif prim_type == POLYHEDRONREADER:
             prim = CSPrimPolyhedronReader(pset, prop, no_init=no_init, **kw)
         else:
-            raise Exception(f'fromType:: Unknown/invalid primitive type "{prim_type}"!')
+            raise ValueError(f'fromType: unknown primitive type {prim_type!r}')
         return prim
 
     @staticmethod
@@ -122,22 +171,36 @@ cdef class CSPrimitives:
         prim._SetPtr(ptr)
         return prim
 
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    def __init__(self, ParameterSet pset, CSProperties prop, *, priority: int = 0, no_init: bool = False):
+        """
+        Set what all primitives have; called by the constructors of the
+        primitive classes, the base class itself cannot be created.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the primitive belongs to.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+
+        Raises
+        ------
+        TypeError
+            If called for the base class.
+        """
         if no_init:
             self.thisptr = NULL
             return
 
         if self.thisptr == NULL:
-            raise Exception('Error, object cannot be created (protected)')
+            raise TypeError('CSPrimitives is a base class and cannot be created, use a primitive class such as CSPrimBox')
 
         self._SetPtr(self.thisptr)
-
-        if 'priority' in kw:
-            self.SetPriority(kw['priority'])
-            del kw['priority']
-
-        if len(kw)!=0:
-            raise Exception('Unknown keyword arguments: "{}"'.format(kw))
+        self.SetPriority(priority)
 
     def __dealloc__(self):
         # The C++ primitive is owned by its property and can outlive this
@@ -152,7 +215,7 @@ cdef class CSPrimitives:
 
     cdef _SetPtr(self, _CSPrimitives *ptr):
         if self.thisptr != NULL and self.thisptr != ptr:
-            raise Exception('Different C++ class pointer already assigned to python wrapper class!')
+            raise RuntimeError('Different C++ class pointer already assigned to python wrapper class!')
         self.thisptr = ptr
         CSPrimitives._instances[<uintptr_t>self.thisptr] = self
         self._owner = resolve_owner(self.thisptr)
@@ -169,7 +232,21 @@ cdef class CSPrimitives:
             raise RuntimeError('wrapped C++ object of type {} has been deleted'.format(type(self).__name__))
         return self.thisptr
 
-    def GetCopy(self, CSProperties prop=None):
+    def GetCopy(self, CSProperties prop=None) -> CSPrimitives:
+        """
+        Copy this primitive.
+
+        Parameters
+        ----------
+        prop : CSProperties, optional
+            The property the copy belongs to; the same as this one's if not
+            given.
+
+        Returns
+        -------
+        CSPrimitives
+            The copy, of the same class.
+        """
         cdef _CSProperties* prop_ptr
         if prop is None:
             prop_ptr = NULL
@@ -180,69 +257,101 @@ cdef class CSPrimitives:
 
     copy = GetCopy
 
-    def GetID(self):
+    def GetID(self) -> int:
         """
-        Get the ID for this primitive
+        Get the ID of this primitive, unique within its structure.
 
-        :returns: int -- ID for this primitive
+        Returns
+        -------
+        int
+            The ID.
         """
         return self._ptr().GetID()
 
-    def GetProperty(self):
+    def GetProperty(self) -> CSProperties:
         """
-        Get the property for this primitive
+        Get the property this primitive belongs to.
 
-        :returns: CSProperties.CSProperties
+        Returns
+        -------
+        CSProperties
+            The property, of its own class (e.g. CSPropMetal).
         """
         return self.__GetProperty()
 
     cdef __GetProperty(self):
         return CSProperties.fromPtr(self._ptr().GetProperty())
 
-    def GetParameterSet(self):
+    def GetParameterSet(self) -> ParameterSet:
         """
-        Get the parameter set assigned to this class
+        Get the parameter set of this primitive.
+
+        Returns
+        -------
+        ParameterSet
+            The parameter set.
         """
         return ParameterSet.fromPtr(self._ptr().GetParameterSet())
 
-    def GetType(self):
+    def GetType(self) -> int:
         """
-        Get the type as int for this primitive
+        Get the type of this primitive.
 
-        :returns: int -- Type for this primitive (e.g. 0 --> Point, 1 --> Box, ...)
+        Returns
+        -------
+        int
+            The type, one of the constants of this module: ``POINT``,
+            ``BOX``, ``MULTIBOX``, ``SPHERE``, ``SPHERICALSHELL``,
+            ``CYLINDER``, ``CYLINDRICALSHELL``, ``POLYGON``, ``LINPOLY``,
+            ``ROTPOLY``, ``POLYHEDRON``, ``CURVE``, ``WIRE``,
+            ``USERDEFINED``, ``POLYHEDRONREADER``.
         """
         return self._ptr().GetType()
 
-    def GetTypeName(self):
+    def GetTypeName(self) -> str:
         """
-        Get the type as string (UTF-8) for this primitive
+        Get the type of this primitive as a name.
 
-        :returns: str -- Type name for this primitive ("Point", "Box", ...)
+        Returns
+        -------
+        str
+            The name, e.g. ``'Box'`` or ``'Cylinder'``; it is also the XML
+            element name.
         """
         return self._ptr().GetTypeName().decode('UTF-8')
 
-    def SetPriority(self, val):
-        """ SetPriority(val)
+    def SetPriority(self, val: int) -> None:
+        """
+        Set the priority of this primitive.
 
-        Set the priority for this primitive
-
-        :param val: int -- Higher priority values will override primitives with a lower priority
+        Parameters
+        ----------
+        val : int
+            Where primitives overlap, the higher priority wins; give
+            overlapping primitives different priorities.
         """
         self._ptr().SetPriority(val)
 
-    def GetPriority(self):
+    def GetPriority(self) -> int:
         """
-        Get the priority for this primitive
+        Get the priority of this primitive.
 
-        :returns: int -- Priority for this primitive
+        Returns
+        -------
+        int
+            The priority, 0 unless set.
         """
         return self._ptr().GetPriority()
 
-    def GetBoundBox(self):
+    def GetBoundBox(self) -> npt.NDArray[np.float64]:
         """
-        Get the bounding box for this primitive
+        Get the box that encloses this primitive, without its
+        transformation.
 
-        :returns: (2,3) ndarray -- bounding box for this primitive
+        Returns
+        -------
+        numpy.ndarray
+            Shape (2, 3): the lower and the upper corner, in drawing units.
         """
         bb = np.zeros([2,3])
         cdef double _bb[6]
@@ -252,155 +361,233 @@ cdef class CSPrimitives:
             bb[1,n] = _bb[2*n+1]
         return bb
 
-    def GetDimension(self):
+    def GetDimension(self) -> int:
         """
-        Get the dimension of this primitive
+        Get the dimension of this primitive.
 
-        :returns: int -- dimension 0..3
+        Returns
+        -------
+        int
+            0 for a point, 1 for a line, 2 for a sheet, 3 for a solid.
         """
         return self._ptr().GetDimension()
 
-    def IsInside(self, coord, tol=0):
-        """ IsInside(coord, tol=0)
-
-        Check if a given coordinate is inside this primitive.
-
-        :param coord: (3,) array -- coordinate
-        :returns: bool
+    def IsInside(self, coord: Vec3, tol: float = 0) -> bool:
         """
+        Check if a coordinate is inside this primitive.
+
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The coordinate, in drawing units.
+        tol : float
+            A coordinate closer to the primitive than this, in drawing units,
+            counts as inside.
+
+        Returns
+        -------
+        bool
+            True if inside; the surface counts as inside.
+        """
+        CheckVec(coord, 'coord')
         cdef double c_coord[3]
         for n in range(3):
             c_coord[n] = coord[n]
 
         return self._ptr().IsInside(c_coord, tol)
 
-    def GetPrimitiveUsed(self):
+    def GetPrimitiveUsed(self) -> bool:
         """
-        Get if this primitive has been used (used flag set)
+        Get the used flag, which a solver sets for primitives it has found
+        in its mesh.
+
+        Returns
+        -------
+        bool
+            The flag.
         """
         return self._ptr().GetPrimitiveUsed()
 
-    def SetPrimitiveUsed(self, val):
-        """ SetPrimitiveUsed(val)
+    def SetPrimitiveUsed(self, val: bool) -> None:
+        """
+        Set the used flag.
 
-        Set used flag.
+        Parameters
+        ----------
+        val : bool
+            The flag.
         """
         self._ptr().SetPrimitiveUsed(val)
 
-    def GetTransform(self):
-        """ GetTransform()
+    def GetTransform(self) -> CSTransform:
+        """
+        Get the transformation of this primitive, creating an empty one if
+        there is none.
 
-        Get the transformation class assigned to this primitive.
-        If this primitve does not have any, it will be created.
-
-        :return: CSTransform class
-
-        See Also
-        --------
-        CSXCAD.CSTransform.CSTransform
+        Returns
+        -------
+        CSTransform
+            The transformation; changing it changes the primitive.
         """
         return CSTransform.fromPtr(self._ptr().GetTransform())
 
-    def AddTransform(self, transform, *args, **kw):
-        """ AddTransform(transform, *args, **kw)
+    def AddTransform(self, transform: str, *args: Any, **kw: Any) -> None:
+        """
+        Add an operation to the transformation of this primitive.
 
-        Add a transformation to this primitive.
+        The same as ``prim.GetTransform().AddTransform(...)``; see
+        :meth:`CSXCAD.CSTransform.CSTransform.AddTransform` for the names
+        and their arguments.
 
-        See Also
+        Parameters
+        ----------
+        transform : str
+            The operation: ``'Translate'``, ``'RotateAxis'``,
+            ``'RotateOrigin'``, ``'Scale'`` or ``'Matrix'``.
+        *args, **kw
+            Its arguments.
+
+        Examples
         --------
-        CSXCAD.CSTransform.CSTransform.AddTransform
+        >>> from CSXCAD import ContinuousStructure
+        >>> metal = ContinuousStructure().AddMetal('metal')
+        >>> box = metal.AddBox([0, 0, 0], [1, 1, 1])
+        >>> box.AddTransform('Translate', [10, 0, 0])
+        >>> box.IsInside([10.5, 0.5, 0.5])
+        True
         """
         tr = self.GetTransform()
         tr.AddTransform(transform, *args, **kw)
 
-    def HasTransform(self):
+    def HasTransform(self) -> bool:
         """
-        Check if this primitive has a transformation attached.
-        It will not create one if it does not.
+        Check if this primitive has a transformation, without creating one.
 
-        :returns: bool
+        Returns
+        -------
+        bool
+            True if it has one.
         """
         return self._ptr().HasTransform()
 
-    def SetCoordinateSystem(self, cs_type):
-        """ SetCoordinateSystem(cs_type)
-
-        Set the coordinate system type (Cartesian or cylindrical) for this primitive.
-        If set to None, the mesh type of the assigned rect grid will be used.
-
-        :param cs_type: coordinate system (0 : Cartesian, 1 : Cylindrical) or None
-
-        See Also
-        --------
-        CSXCAD.CSRectGrid.CSRectGrid.SetMeshType
-
+    def SetCoordinateSystem(self, cs_type: CoordSystemType | None) -> None:
         """
-        assert cs_type in [CSRectGrid.CoordinateSystem.CARTESIAN, CSRectGrid.CoordinateSystem.CYLINDRICAL, None], 'Unknown coordinate system: {}'.format(cs_type)
+        Set the coordinate system of this primitive's coordinates.
+
+        Parameters
+        ----------
+        cs_type : {0, 1}, CoordinateSystem or None
+            0 for Cartesian, 1 for cylindrical coordinates, None to use
+            the coordinate system of the structure.
+
+        Raises
+        ------
+        ValueError
+            For any other value.
+        """
+        if cs_type not in [CSRectGrid.CoordinateSystem.CARTESIAN, CSRectGrid.CoordinateSystem.CYLINDRICAL, None]:
+            raise ValueError(f'unknown coordinate system {cs_type!r}, use 0 (Cartesian), 1 (cylindrical) or None')
         if cs_type is None:
             cs_type = CSRectGrid.CoordinateSystem.UNDEFINED_CS
         self._ptr().SetCoordinateSystem(cs_type)
 
-    def GetCoordinateSystem(self):
-        """ GetCoordinateSystem
+    def GetCoordinateSystem(self) -> CoordinateSystem | None:
+        """
+        Get the coordinate system of this primitive's coordinates.
 
-        :returns: coordinate system (0 : Cartesian, 1 : Cylindrical) or None
+        Returns
+        -------
+        CoordinateSystem or None
+            ``CARTESIAN`` (0) or ``CYLINDRICAL`` (1), None if it uses the
+            coordinate system of the structure.
         """
         cs_type = self._ptr().GetCoordinateSystem()
         if cs_type == CSRectGrid.CoordinateSystem.UNDEFINED_CS:
             return None
         return cs_type
 
-    def Update(self):
-        """ Trigger an internal update and report success and error message
+    def Update(self) -> tuple[bool, str]:
+        """
+        Evaluate the primitive's values and check them.
 
-        :returns: bool, err_msg -- success and error message (empty on success)
+        Returns
+        -------
+        success : bool
+            False if a value cannot be evaluated or is invalid.
+        message : str
+            What is wrong, empty on success.
         """
         cdef string s
         succ = self._ptr().Update(&s)
-        return succ, str(s)
+        return succ, s.decode('UTF-8')
 
 
 ###############################################################################
 cdef class CSPrimPoint(CSPrimitives):
-    """ Point Primitive
-
-    A point is defined by a single 3D coordinate.
-
-    Parameters
-    ----------
-    coord : (vector)
-        Coordinate vector (3,) array
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A single point.
+
+    Examples
+    --------
+    >>> from CSXCAD import ContinuousStructure
+    >>> probe = ContinuousStructure().AddProbe('ut', p_type=0)
+    >>> point = probe.AddPoint([1, 2, 3])
+    >>> point.GetCoord().tolist()
+    [1.0, 2.0, 3.0]
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, coord: Vec3 | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a point; ``prop.AddPoint(coord)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the point belongs to.
+        coord : sequence of 3 floats, optional
+            The coordinate, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimPoint, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
-            self.thisptr   = new _CSPrimPoint(pset.thisptr, prop.thisptr)
+            _check_parents(pset, prop)
+            self.thisptr = new _CSPrimPoint(pset.thisptr, prop.thisptr)
+        try:
+            if coord is not None:
+                self.SetCoord(coord)
+            super(CSPrimPoint, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-        if 'coord' in kw:
-            self.SetCoord(kw['coord'])
-            del kw['coord']
-        super(CSPrimPoint, self).__init__(pset, prop, *args, **kw)
+    def SetCoord(self, coord: Vec3) -> None:
+        """
+        Set the coordinate of the point.
 
-    def SetCoord(self, coord):
-        """ SetCoord(coord)
-
-        Set the coordinate for this point primitive
-
-        :param coord: list/array of float -- Set the point coordinate
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The coordinate, in drawing units.
         """
         ptr = <_CSPrimPoint*>self._ptr()
-        assert len(coord)==3, "CSPrimPoint:SetCoord: length of array needs to be 3"
+        CheckVec(coord, 'coord')
         for n in range(3):
             ptr.SetCoord(n, coord[n])
 
-    def GetCoord(self):
+    def GetCoord(self) -> npt.NDArray[np.float64]:
         """
-        Get the point coordinate for this primitive
+        Get the coordinate of the point.
 
-        :returns: (3,) ndarray -- point coordinate for this primitive
+        Returns
+        -------
+        numpy.ndarray
+            The coordinate, shape (3,), in drawing units.
         """
         ptr = <_CSPrimPoint*>self._ptr()
         coord = np.zeros(3)
@@ -410,64 +597,90 @@ cdef class CSPrimPoint(CSPrimitives):
 
 ###############################################################################
 cdef class CSPrimBox(CSPrimitives):
-    """ Box Primitive
-
-    A box is defined by two 3D coordinates. E.g. the lower-left (start)
-    and upper right (stop) point.
-    A box is a cube in Cartesian coordinates.
-    A box is a cylinder in cylindrical coordinates.
-
-    Parameters
-    ----------
-    start : (3,) array
-        Start point vector (3,) array
-    stop : (3,) array
-        Stop point vector (3,) array
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A box between two corners.
+
+    In Cartesian coordinates it is a cuboid; in cylindrical coordinates the
+    corners are (r, a, z) and it is a section of a cylindrical shell. A box
+    with zero size in one direction is a sheet, in two a line.
+
+    Examples
+    --------
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> box = metal.AddBox(start=[0, 0, 0], stop=[10, 20, 0])   # a sheet
+    >>> box.GetDimension()
+    2
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, start: Vec3 | None = None, stop: Vec3 | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a box; ``prop.AddBox(start, stop)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the box belongs to.
+        start, stop : sequence of 3 floats, optional
+            Two opposite corners, in drawing units, in any order.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimBox, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
-            self.thisptr   = new _CSPrimBox(pset.thisptr, prop.thisptr)
-        if 'start' in kw:
-            self.SetStart(kw['start'])
-            del kw['start']
-        if 'stop' in kw:
-            self.SetStop(kw['stop'])
-            del kw['stop']
-        super(CSPrimBox, self).__init__(pset, prop, *args, **kw)
+            _check_parents(pset, prop)
+            self.thisptr = new _CSPrimBox(pset.thisptr, prop.thisptr)
+        try:
+            if start is not None:
+                self.SetStart(start)
+            if stop is not None:
+                self.SetStop(stop)
+            super(CSPrimBox, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetStart(self, coord):
-        """ SetStart(coord)
+    def SetStart(self, coord: Vec3) -> None:
+        """
+        Set the first corner.
 
-        Set the start coordinate for this box primitive.
-
-        :param coord: list/array of float -- Set the start point coordinate
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The corner, in drawing units.
         """
         ptr = <_CSPrimBox*>self._ptr()
-        assert len(coord)==3, "CSPrimBox:SetStart: length of array needs to be 3"
+        CheckVec(coord, 'start')
         for n in range(3):
             ptr.SetCoord(2*n, coord[n])
 
-    def SetStop(self, coord):
-        """ SetStop(coord)
+    def SetStop(self, coord: Vec3) -> None:
+        """
+        Set the second corner.
 
-        Set the stop coordinate for this box primitive.
-
-        :param coord: list/array of float -- Set the stop point coordinate
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The corner, in drawing units.
         """
         ptr = <_CSPrimBox*>self._ptr()
-        assert len(coord)==3, "CSPrimBox:SetStop: length of array needs to be 3"
+        CheckVec(coord, 'stop')
         for n in range(3):
             ptr.SetCoord(2*n+1, coord[n])
 
-    def GetStart(self):
+    def GetStart(self) -> npt.NDArray[np.float64]:
         """
-        Get the start coordinate for this primitive.
+        Get the first corner.
 
-        :returns: (3,) ndarray -- Start coordinate for this primitive
+        Returns
+        -------
+        numpy.ndarray
+            The corner as given, shape (3,), in drawing units.
         """
         ptr = <_CSPrimBox*>self._ptr()
         coord = np.zeros(3)
@@ -475,11 +688,14 @@ cdef class CSPrimBox(CSPrimitives):
             coord[n] = ptr.GetCoord(2*n)
         return coord
 
-    def GetStop(self):
+    def GetStop(self) -> npt.NDArray[np.float64]:
         """
-        Get the stop coordinate for this primitive.
+        Get the second corner.
 
-        :returns: (3,) ndarray -- Stop coordinate for this primitive
+        Returns
+        -------
+        numpy.ndarray
+            The corner as given, shape (3,), in drawing units.
         """
         ptr = <_CSPrimBox*>self._ptr()
         coord = np.zeros(3)
@@ -489,67 +705,91 @@ cdef class CSPrimBox(CSPrimitives):
 
 ###############################################################################
 cdef class CSPrimCylinder(CSPrimitives):
-    """ Cylinder Primitive
-
-    A cylinder is defined by its axis and a radius.
-    The axis is defined by two 3D coordinates (start/stop).
-
-    Parameters
-    ----------
-    start : (3,) array
-        Axis start point vector (3,) array
-    stop : (3,) array
-        Axis stop point vector (3,) array
-    radius : float
-        The cylinder radius
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A cylinder around the axis from `start` to `stop`, with a radius.
+
+    Examples
+    --------
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> cyl = metal.AddCylinder([0, 0, 0], [0, 0, 10], radius=2)
+    >>> cyl.GetRadius()
+    2.0
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, start: Vec3 | None = None, stop: Vec3 | None = None, radius: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a cylinder; ``prop.AddCylinder(start, stop, radius)`` does the
+        same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the cylinder belongs to.
+        start, stop : sequence of 3 floats, optional
+            The ends of the axis, in drawing units.
+        radius : float, optional
+            The radius, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimCylinder, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
-            self.thisptr   = new _CSPrimCylinder(pset.thisptr, prop.thisptr)
-        if 'start' in kw:
-            self.SetStart(kw['start'])
-            del kw['start']
-        if 'stop' in kw:
-            self.SetStop(kw['stop'])
-            del kw['stop']
-        if 'radius' in kw:
-            self.SetRadius(kw['radius'])
-            del kw['radius']
-        super(CSPrimCylinder, self).__init__(pset, prop, *args, **kw)
+            _check_parents(pset, prop)
+            self.thisptr = new _CSPrimCylinder(pset.thisptr, prop.thisptr)
+        try:
+            if start is not None:
+                self.SetStart(start)
+            if stop is not None:
+                self.SetStop(stop)
+            if radius is not None:
+                self.SetRadius(radius)
+            super(CSPrimCylinder, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetStart(self, coord):
-        """ SetStart(coord)
+    def SetStart(self, coord: Vec3) -> None:
+        """
+        Set the start of the axis.
 
-        Set the start coordinate for the cylinder axis.
-
-        :param coord: list/array of float -- Set the axis start point coordinate.
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The point, in drawing units.
         """
         ptr = <_CSPrimCylinder*>self._ptr()
-        assert len(coord)==3, "CSPrimCylinder:SetStart: length of array needs to be 3"
+        CheckVec(coord, 'start')
         for n in range(3):
             ptr.SetCoord(2*n, coord[n])
 
-    def SetStop(self, coord):
-        """ SetStop(coord)
+    def SetStop(self, coord: Vec3) -> None:
+        """
+        Set the end of the axis.
 
-        Set the stop coordinate for the cylinder axis.
-
-        :param coord: list/array of float -- Set the axis stop point coordinate.
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The point, in drawing units.
         """
         ptr = <_CSPrimCylinder*>self._ptr()
-        assert len(coord)==3, "CSPrimCylinder:SetStop: length of array needs to be 3"
+        CheckVec(coord, 'stop')
         for n in range(3):
             ptr.SetCoord(2*n+1, coord[n])
 
-    def GetStart(self):
+    def GetStart(self) -> npt.NDArray[np.float64]:
         """
-        Get the axis start coordinate.
+        Get the start of the axis.
 
-        :returns: (3,) ndarray -- Axis start coordinate.
+        Returns
+        -------
+        numpy.ndarray
+            The point, shape (3,), in drawing units.
         """
         ptr = <_CSPrimCylinder*>self._ptr()
         coord = np.zeros(3)
@@ -557,11 +797,14 @@ cdef class CSPrimCylinder(CSPrimitives):
             coord[n] = ptr.GetCoord(2*n)
         return coord
 
-    def GetStop(self):
+    def GetStop(self) -> npt.NDArray[np.float64]:
         """
-        Get the axis stop coordinate.
+        Get the end of the axis.
 
-        :returns: (3,) ndarray -- Axis stop coordinate.
+        Returns
+        -------
+        numpy.ndarray
+            The point, shape (3,), in drawing units.
         """
         ptr = <_CSPrimCylinder*>self._ptr()
         coord = np.zeros(3)
@@ -569,112 +812,157 @@ cdef class CSPrimCylinder(CSPrimitives):
             coord[n] = ptr.GetCoord(2*n+1)
         return coord
 
-    def SetRadius(self, val):
-        """ SetRadius(val)
+    def SetRadius(self, val: float) -> None:
+        """
+        Set the radius.
 
-        Set the cylinder radius
-
-        :param val: float -- Set the cylinder radius
+        Parameters
+        ----------
+        val : float
+            The radius, in drawing units.
         """
         ptr = <_CSPrimCylinder*>self._ptr()
         ptr.SetRadius(val)
 
-    def GetRadius(self):
+    def GetRadius(self) -> float:
         """
-        Get the cylinder radius.
+        Get the radius.
 
-        :returns: float -- Cylinder radius.
+        Returns
+        -------
+        float
+            The radius, in drawing units.
         """
         ptr = <_CSPrimCylinder*>self._ptr()
         return ptr.GetRadius()
 
 ###############################################################################
 cdef class CSPrimCylindricalShell(CSPrimCylinder):
-    """ Cylindrical Shell (hollow cylinder)
-
-    A cylindrical shell is defined like a cylinder with an additional shell width.
-
-    Parameters
-    ----------
-    shell_width : float
-        Width of the cylindrical shell
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A hollow cylinder: the material lies within `shell_width`/2 of the
+    radius, inside and outside.
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, start: Vec3 | None = None, stop: Vec3 | None = None, radius: float | None = None, shell_width: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a cylindrical shell; ``prop.AddCylindricalShell(start, stop,
+        radius, shell_width)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the shell belongs to.
+        start, stop : sequence of 3 floats, optional
+            The ends of the axis, in drawing units.
+        radius : float, optional
+            The radius of the middle of the shell, in drawing units.
+        shell_width : float, optional
+            The thickness of the shell, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimCylindricalShell, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimCylindricalShell(pset.thisptr, prop.thisptr)
-        if 'shell_width' in kw:
-            self.SetShellWidth(kw['shell_width'])
-            del kw['shell_width']
-        super(CSPrimCylindricalShell, self).__init__(pset, prop, *args, **kw)
+        try:
+            if shell_width is not None:
+                self.SetShellWidth(shell_width)
+            super(CSPrimCylindricalShell, self).__init__(pset, prop, start=start, stop=stop, radius=radius, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetShellWidth(self, val):
-        """ SetShellWidth(val)
+    def SetShellWidth(self, val: float) -> None:
+        """
+        Set the thickness of the shell.
 
-        Set the cylinder shell width.
-
-        :param val: float -- Set the cylinder shell width
+        Parameters
+        ----------
+        val : float
+            The thickness, in drawing units.
         """
         ptr = <_CSPrimCylindricalShell*>self._ptr()
         ptr.SetShellWidth(val)
 
-    def GetShellWidth(self):
+    def GetShellWidth(self) -> float:
         """
-        Get the cylinder shell width.
+        Get the thickness of the shell.
 
-        :returns: float -- Cylinder shell width.
+        Returns
+        -------
+        float
+            The thickness, in drawing units.
         """
         ptr = <_CSPrimCylindricalShell*>self._ptr()
         return ptr.GetShellWidth()
 
 ###############################################################################
 cdef class CSPrimSphere(CSPrimitives):
-    """ Sphere Primitive
-
-    A sphere is defined by its center and radius.
-    The center is defined by a 3D coordinate.
-
-    Parameters
-    ----------
-    center : (3,) array
-        Center point vector (3,) array
-    radius : float
-        The sphere radius
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A sphere with a center and a radius.
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, center: Vec3 | None = None, radius: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a sphere; ``prop.AddSphere(center, radius)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the sphere belongs to.
+        center : sequence of 3 floats, optional
+            The center, in drawing units.
+        radius : float, optional
+            The radius, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimSphere, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
-            self.thisptr   = new _CSPrimSphere(pset.thisptr, prop.thisptr)
-        if 'center' in kw:
-            self.SetCenter(kw['center'])
-            del kw['center']
-        if 'radius' in kw:
-            self.SetRadius(kw['radius'])
-            del kw['radius']
-        super(CSPrimSphere, self).__init__(pset, prop, *args, **kw)
+            _check_parents(pset, prop)
+            self.thisptr = new _CSPrimSphere(pset.thisptr, prop.thisptr)
+        try:
+            if center is not None:
+                self.SetCenter(center)
+            if radius is not None:
+                self.SetRadius(radius)
+            super(CSPrimSphere, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetCenter(self, coord):
-        """ SetRadius(val)
+    def SetCenter(self, coord: Vec3) -> None:
+        """
+        Set the center.
 
-        Set the sphere center point.
-
-        :param coord: (3,) array -- Set the sphere center point.
+        Parameters
+        ----------
+        coord : sequence of 3 floats
+            The center, in drawing units.
         """
         ptr = <_CSPrimSphere*>self._ptr()
-        assert len(coord)==3, "CSPrimSphere:SetCenter: length of array needs to be 3"
+        CheckVec(coord, 'center')
         ptr.SetCenter(coord[0], coord[1], coord[2])
 
-    def GetCenter(self):
+    def GetCenter(self) -> npt.NDArray[np.float64]:
         """
-        Get the sphere center point.
+        Get the center.
 
-        :returns: (3,) ndarray -- Center coordinate.
+        Returns
+        -------
+        numpy.ndarray
+            The center, shape (3,), in drawing units.
         """
         ptr = <_CSPrimSphere*>self._ptr()
         coord = np.zeros(3)
@@ -682,119 +970,183 @@ cdef class CSPrimSphere(CSPrimitives):
             coord[n] = ptr.GetCoord(n)
         return coord
 
-    def SetRadius(self, val):
-        """ SetRadius(val)
+    def SetRadius(self, val: float) -> None:
+        """
+        Set the radius.
 
-        Set the sphere radius
-
-        :param val: float -- Set the sphere radius
+        Parameters
+        ----------
+        val : float
+            The radius, in drawing units.
         """
         ptr = <_CSPrimSphere*>self._ptr()
         ptr.SetRadius(val)
 
-    def GetRadius(self):
+    def GetRadius(self) -> float:
         """
-        Get the sphere radius.
+        Get the radius.
 
-        :returns: float -- Sphere radius.
+        Returns
+        -------
+        float
+            The radius, in drawing units.
         """
         ptr = <_CSPrimSphere*>self._ptr()
         return ptr.GetRadius()
 
 ###############################################################################
 cdef class CSPrimSphericalShell(CSPrimSphere):
-    """ Spherical Shell (hollow sphere) Primitive Class
-
-    A spherical shell is defined like a sphere with an additional shell width.
-
-    Parameters
-    ----------
-    shell_width : float
-        Width of the spherical shell
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A hollow sphere: the material lies within `shell_width`/2 of the
+    radius, inside and outside.
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, center: Vec3 | None = None, radius: float | None = None, shell_width: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a spherical shell; ``prop.AddSphericalShell(center, radius,
+        shell_width)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the shell belongs to.
+        center : sequence of 3 floats, optional
+            The center, in drawing units.
+        radius : float, optional
+            The radius of the middle of the shell, in drawing units.
+        shell_width : float, optional
+            The thickness of the shell, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimSphericalShell, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimSphericalShell(pset.thisptr, prop.thisptr)
-        if 'shell_width' in kw:
-            self.SetShellWidth(kw['shell_width'])
-            del kw['shell_width']
-        super(CSPrimSphericalShell, self).__init__(pset, prop, *args, **kw)
+        try:
+            if shell_width is not None:
+                self.SetShellWidth(shell_width)
+            super(CSPrimSphericalShell, self).__init__(pset, prop, center=center, radius=radius, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetShellWidth(self, val):
-        """ SetShellWidth(val)
+    def SetShellWidth(self, val: float) -> None:
+        """
+        Set the thickness of the shell.
 
-        Set the sphere shell width.
-
-        :param val: float -- Set the sphere shell width
+        Parameters
+        ----------
+        val : float
+            The thickness, in drawing units.
         """
         ptr = <_CSPrimSphericalShell*>self._ptr()
         ptr.SetShellWidth(val)
 
-    def GetShellWidth(self):
+    def GetShellWidth(self) -> float:
         """
-        Get the sphere shell width.
+        Get the thickness of the shell.
 
-        :returns: float -- sphere shell width.
+        Returns
+        -------
+        float
+            The thickness, in drawing units.
         """
         ptr = <_CSPrimSphericalShell*>self._ptr()
         return ptr.GetShellWidth()
 
 ###############################################################################
 cdef class CSPrimPolygon(CSPrimitives):
-    """ Polygon Primitive
+    """
+    A flat polygon in a plane normal to x, y or z.
 
-    A polygon is a surface defined by a set of 2D points/coordinates.
-    To place the polygon in a 3D space, a normal direction (x/y/z) and an
-    elevation in this direction have to be specified.
-
-    Parameters
-    ----------
-    points : (N,2) array
-        Array of coordinates
-    norm_dir : float or str
-        Normal direction, either 0,1,2 or x/y/z respectively
-    elevation : float
-        Elevation in normal direciton
+    The points are pairs of the two coordinates in the plane, in cyclic
+    order after the normal direction: (y, z) for a normal x, (z, x) for y,
+    (x, y) for z. `elevation` is the position of the plane along the normal.
 
     Examples
     --------
-    Define a half circle as polygon
+    A half circle in the plane z = 1:
 
-    >>> polygon = CSPrimitives.CSPrimBox(pset, metal, norm_dir='z', elevation=1.0)
-    >>> ang     = np.linspace(0, np.pi, 21)
-    >>> polygon.SetCoords(5*np.cos(ang), 5*np.sin(ang))
+    >>> import numpy as np
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> ang = np.linspace(0, np.pi, 21)
+    >>> poly = metal.AddPolygon([5*np.cos(ang), 5*np.sin(ang)], norm_dir='z', elevation=1)
+    >>> poly.GetQtyCoords()
+    21
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    def __init__(self, ParameterSet pset, CSProperties prop, *, points: Points2 | None = None, norm_dir: Direction | None = None, elevation: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a polygon; ``prop.AddPolygon(points, norm_dir, elevation)``
+        does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the polygon belongs to.
+        points : array_like, shape (2, N), optional
+            The corners as two sequences, shape (2, N), see the class.
+        norm_dir : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}, optional
+            The normal of the plane.
+        elevation : float, optional
+            Position of the plane along the normal, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+
+        Raises
+        ------
+        ValueError
+            If `points` is not two sequences of the same length.
+        """
         if no_init:
             super(CSPrimPolygon, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimPolygon(pset.thisptr, prop.thisptr)
-        if 'points' in kw:
-            assert len(kw['points'])==2, 'points must be a list of length 2'
-            self.SetCoords(kw['points'][0], kw['points'][1])
-            del kw['points']
-        if 'norm_dir' in kw:
-            self.SetNormDir(kw['norm_dir'])
-            del kw['norm_dir']
-        if 'elevation' in kw:
-            self.SetElevation(kw['elevation'])
-            del kw['elevation']
-        super(CSPrimPolygon, self).__init__(pset, prop, *args, **kw)
+        try:
+            if points is not None:
+                if len(points)!=2:
+                    raise ValueError(f'points must be two sequences (shape (2, N)), got {len(points)}')
+                self.SetCoords(points[0], points[1])
+            if norm_dir is not None:
+                self.SetNormDir(norm_dir)
+            if elevation is not None:
+                self.SetElevation(elevation)
+            super(CSPrimPolygon, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetCoords(self, x0, x1):
-        """ SetCoords(x0, x1)
-
-        Set the coordinates for the polygon. This will clear all previous coordinates.
-
-        :param x0, x1: (N,), (N,) Two arrays for x0/x1 of the polygon coordinates.
+    def SetCoords(self, x0: Lines, x1: Lines) -> None:
         """
-        assert len(x0)==len(x1), 'SetCoords: x0/x1 do not have the same length'
-        assert len(x0)>0, 'SetCoords: empty coordinates'
+        Set the corners, replacing the existing ones.
+
+        Parameters
+        ----------
+        x0, x1 : sequence of floats
+            The two coordinates of the corners in the plane, see the class,
+            in drawing units.
+
+        Raises
+        ------
+        ValueError
+            If they are empty or of different lengths.
+        """
+        if len(x0)!=len(x1):
+            raise ValueError(f'SetCoords: x0 and x1 must have the same length, got {len(x0)} and {len(x1)}')
+        if len(x0)==0:
+            raise ValueError('SetCoords: no coordinates given')
 
         ptr = <_CSPrimPolygon*>self._ptr()
         ptr.ClearCoords()
@@ -802,11 +1154,15 @@ cdef class CSPrimPolygon(CSPrimitives):
             ptr.AddCoord(x0[n])
             ptr.AddCoord(x1[n])
 
-    def GetCoords(self):
+    def GetCoords(self) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """
-        Get the coordinates for the polygon
+        Get the corners.
 
-        :return x0, x1: (N,), (N,) Arrays for x0,x1 of the polygon coordinates
+        Returns
+        -------
+        x0, x1 : numpy.ndarray
+            The two coordinates of the corners in the plane, in drawing
+            units.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         N = ptr.GetQtyCoords()
@@ -817,244 +1173,360 @@ cdef class CSPrimPolygon(CSPrimitives):
             x1[n] = ptr.GetCoord(2*n+1)
         return x0, x1
 
-    def GetQtyCoords(self):
+    def GetQtyCoords(self) -> int:
         """
-        Get the number of coordinates for the polygon
+        Get the number of corners.
 
-        :return val: int -- Number of polygon coordinates.
+        Returns
+        -------
+        int
+            The number of corners.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         return ptr.GetQtyCoords()
 
-    def ClearCoords(self):
+    def ClearCoords(self) -> None:
         """
-        Remove all coordinates.
+        Remove all corners.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         ptr.ClearCoords()
 
-    def SetNormDir(self, ny):
-        """ SetNormDir(ny)
+    def SetNormDir(self, ny: Direction) -> None:
+        """
+        Set the normal of the plane.
 
-        Set the normal direction.
-
-        :param ny: int or string -- Normal direction, either 0/1/2 or 'x'/'y'/'z'
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The normal direction.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         ptr.SetNormDir(CheckNyDir(ny))
 
-    def GetNormDir(self):
+    def GetNormDir(self) -> int:
         """
-        Get the normal direction.
+        Get the normal of the plane.
 
-        :return ny: int -- Normal direction as 0, 1 or 2 meaning x,y or z
+        Returns
+        -------
+        int
+            0, 1 or 2 for x, y or z.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         return ptr.GetNormDir()
 
-    def SetElevation(self, val):
-        """ SetElevation(val)
+    def SetElevation(self, val: float) -> None:
+        """
+        Set the position of the plane along the normal.
 
-        Set the elevation in normal direction.
-
-        :param val: float -- Elevation in normal direction.
+        Parameters
+        ----------
+        val : float
+            The position, in drawing units.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         ptr.SetElevation(val)
 
-    def GetElevation(self):
+    def GetElevation(self) -> float:
         """
-        Get the elevation in normal direction.
+        Get the position of the plane along the normal.
 
-        :return val: float -- Get the elevation in normal direction.
+        Returns
+        -------
+        float
+            The position, in drawing units.
         """
         ptr = <_CSPrimPolygon*>self._ptr()
         return ptr.GetElevation()
 
 ###############################################################################
 cdef class CSPrimLinPoly(CSPrimPolygon):
-    """ Linear Extruded Polygon
-
-    A linear extruded polygon is a polygon that is extruded in normal direction
-    for a certain length above the elevation.
-
-    Parameters
-    ----------
-    length : float
-        Extrusion length in normal direction
+    """
+    A polygon extruded along its normal, from `elevation` to `elevation` +
+    `length`.
 
     Examples
     --------
-    Define a half circle with a height (in z direction) of 1
+    A half disc, 1 thick, from z = 0.5 to 1.5:
 
-    >>> linpoly = CSPrimitives.CSPrimLinPoly(pset, metal, norm_dir='z', elevation=0.5)
-    >>> ang     = np.linspace(0, np.pi, 21)
-    >>> linpoly.SetCoords(5*np.cos(ang), 5*np.sin(ang))
-    >>> linpoly.SetLength(1.0)
+    >>> import numpy as np
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> ang = np.linspace(0, np.pi, 21)
+    >>> lp = metal.AddLinPoly([5*np.cos(ang), 5*np.sin(ang)], 'z', 0.5, length=1)
+    >>> lp.GetLength()
+    1.0
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    def __init__(self, ParameterSet pset, CSProperties prop, *, points: Points2 | None = None, norm_dir: Direction | None = None, elevation: float | None = None, length: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create an extruded polygon; ``prop.AddLinPoly(points, norm_dir,
+        elevation, length)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the polygon belongs to.
+        points : array_like, shape (2, N), optional
+            The corners as two sequences, shape (2, N), see
+            :class:`CSPrimPolygon`.
+        norm_dir : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}, optional
+            The normal of the plane, the direction of the extrusion.
+        elevation : float, optional
+            Position of the base along the normal, in drawing units.
+        length : float, optional
+            Length of the extrusion, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimLinPoly, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimLinPoly(pset.thisptr, prop.thisptr)
-        if 'length' in kw:
-            self.SetLength(kw['length'])
-            del kw['length']
-        super(CSPrimLinPoly, self).__init__(pset, prop, *args, **kw)
+        try:
+            if length is not None:
+                self.SetLength(length)
+            super(CSPrimLinPoly, self).__init__(pset, prop, points=points, norm_dir=norm_dir, elevation=elevation, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetLength(self, val):
-        """ SetLength(val)
+    def SetLength(self, val: float) -> None:
+        """
+        Set the length of the extrusion.
 
-        Set the extrusion length in normal direction.
-
-        :param val: float -- Extrusion length in normal direction.
+        Parameters
+        ----------
+        val : float
+            The length, in drawing units.
         """
         ptr = <_CSPrimLinPoly*>self._ptr()
         ptr.SetLength(val)
 
-    def GetLength(self):
+    def GetLength(self) -> float:
         """
-        Get the extrusion length in normal direction.
+        Get the length of the extrusion.
 
-        :return val: float -- Get the extrusion length in normal direction.
+        Returns
+        -------
+        float
+            The length, in drawing units.
         """
         ptr = <_CSPrimLinPoly*>self._ptr()
         return ptr.GetLength()
 
 ###############################################################################
 cdef class CSPrimRotPoly(CSPrimPolygon):
-    """ Rotation Extruded Polygon
+    """
+    A polygon rotated around an axis in its plane, through the origin.
 
-    A rotation extruded polygon is a polygon that is rotated around a Cartesian
-    axis with a given start and stop angle.
-
-    Parameters
-    ----------
-    rot_axis : float or str
-        Rotation axis direction, either 0,1,2 or x/y/z respectively.
-    angle : float, float
-        Start/Stop angle (rad) of rotation. Default is (0, 2*pi).
+    The rotation runs from the start to the stop angle, in radians, a full
+    turn (0, 2 pi) unless set.
 
     Examples
     --------
-    Define a half circle on the xy-plane, rotated around the x axis
+    A half disc in the plane z = 0, rotated around the x-axis to a sphere:
 
-    >>> rotpoly = CSPrimitives.CSPrimRotPoly(pset, metal, norm_dir='z')
-    >>> ang     = np.linspace(0, np.pi, 21)
-    >>> rotpoly.SetCoords(5*np.cos(ang), 5*np.sin(ang))
-    >>> rotpoly.SetRotAxisDir('x')
+    >>> import numpy as np
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> ang = np.linspace(0, np.pi, 21)
+    >>> rp = metal.AddRotPoly([5*np.cos(ang), 5*np.sin(ang)], 'z', 0, rot_axis='x', angle=[0, 2*np.pi])
+    >>> rp.GetRotAxisDir()
+    0
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    def __init__(self, ParameterSet pset, CSProperties prop, *, points: Points2 | None = None, norm_dir: Direction | None = None, elevation: float | None = None, rot_axis: Direction | None = None, angle: Sequence[float] | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a rotated polygon; ``prop.AddRotPoly(points, norm_dir,
+        elevation, rot_axis, angle)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the polygon belongs to.
+        points : array_like, shape (2, N), optional
+            The corners as two sequences, shape (2, N), see
+            :class:`CSPrimPolygon`.
+        norm_dir : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}, optional
+            The normal of the plane of the polygon.
+        elevation : float, optional
+            Position of the plane along the normal, in drawing units.
+        rot_axis : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}, optional
+            The rotation axis, in the plane of the polygon.
+        angle : sequence of 2 floats, optional
+            Start and stop angle of the rotation, in radians.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+
+        Raises
+        ------
+        ValueError
+            If `angle` is not two values.
+        """
         if no_init:
             super(CSPrimRotPoly, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimRotPoly(pset.thisptr, prop.thisptr)
-        if 'rot_axis' in kw:
-            self.SetRotAxisDir(kw['rot_axis'])
-            del kw['rot_axis']
-        if 'angle' in kw:
-            assert len(kw['angle'])==2, 'angle must be a list/array of length 2'
-            self.SetAngle(kw['angle'][0],kw['angle'][1])
-            del kw['angle']
-        super(CSPrimRotPoly, self).__init__(pset, prop, *args, **kw)
+        try:
+            if rot_axis is not None:
+                self.SetRotAxisDir(rot_axis)
+            if angle is not None:
+                CheckVec(angle, 'angle', 2)
+                self.SetAngle(angle[0], angle[1])
+            super(CSPrimRotPoly, self).__init__(pset, prop, points=points, norm_dir=norm_dir, elevation=elevation, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetRotAxisDir(self, ny):
-        """ SetRotAxisDir(ny)
+    def SetRotAxisDir(self, ny: Direction) -> None:
+        """
+        Set the rotation axis.
 
-        Set the rotation axis direction, either 0,1,2 or x/y/z respectively.
-
-        :param ny: int or str -- Rotation axis direction, either 0,1,2 or x/y/z respectively.
+        Parameters
+        ----------
+        ny : {0, 1, 2, 'x', 'y', 'z', 'r', 'a'}
+            The axis, in the plane of the polygon.
         """
         ptr = <_CSPrimRotPoly*>self._ptr()
         ptr.SetRotAxisDir(CheckNyDir(ny))
 
-    def GetRotAxisDir(self):
+    def GetRotAxisDir(self) -> int:
         """
-        Get the rotation axis direction
+        Get the rotation axis.
 
-        :returns ny: int -- Rotation axis direction as 0, 1 or 2 meaning x,y or z
+        Returns
+        -------
+        int
+            0, 1 or 2 for x, y or z.
         """
         ptr = <_CSPrimRotPoly*>self._ptr()
         return ptr.GetRotAxisDir()
 
-    def SetAngle(self, a0, a1):
-        """ SetAngle(a0, a1)
+    def SetAngle(self, a0: float, a1: float) -> None:
+        """
+        Set the start and stop angle of the rotation.
 
-        Set the start/stop angle (rad) of rotation. Default is (0, 2*pi).
-
-        :param a0: float -- Start angle (rad) of rotation.
-        :param a1: float -- Stop angle (rad) of rotation.
+        Parameters
+        ----------
+        a0, a1 : float
+            Start and stop angle, in radians; (0, 2 pi) is a full turn.
         """
         ptr = <_CSPrimRotPoly*>self._ptr()
         ptr.SetAngle(0, a0)
         ptr.SetAngle(1, a1)
 
-    def GetAngle(self):
+    def GetAngle(self) -> tuple[float, float]:
         """
-        Get the start/stop angle (rad) of rotation.
+        Get the start and stop angle of the rotation.
 
-        :returns a0, a1: float, float -- Start/Stop angle (rad) of rotation.
+        Returns
+        -------
+        a0, a1 : float
+            Start and stop angle, in radians.
         """
         ptr = <_CSPrimRotPoly*>self._ptr()
         return ptr.GetAngle(0), ptr.GetAngle(1)
 
 ###############################################################################
 cdef class CSPrimCurve(CSPrimitives):
-    """ Curve Primitive
-
-    A curve is a set of consecutive 3D coordinates.
-
-    Parameters
-    ----------
-    points : (3, N) array
-        Array of 3D coordinates.
+    """
+    A polyline through 3D points, a line without thickness (see
+    :class:`CSPrimWire` for one with a radius).
 
     Examples
     --------
-
-    >>> x = np.array([0, 0, 1, 1]) + 1.5
-    >>> y = np.array([0, 1, 1, 0]) + 2.5
-    >>> z = np.array([0, 1, 3, 4])
-    >>> curve = CSPrimitives.CSPrimCurve(pset, metal, points=[x,y,z])
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> curve = metal.AddCurve([[0, 0, 1], [0, 1, 1], [0, 1, 3]])   # x, y, z
     >>> curve.AddPoint([2, 0, 5])
+    >>> curve.GetNumberOfPoints()
+    4
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    def __init__(self, ParameterSet pset, CSProperties prop, *, points: Points3 | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a curve; ``prop.AddCurve(points)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the curve belongs to.
+        points : array_like, shape (3, N), optional
+            The points as three sequences x, y, z, shape (3, N), in drawing
+            units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+
+        Raises
+        ------
+        ValueError
+            If `points` is not three sequences.
+        """
         if no_init:
             super(CSPrimCurve, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimCurve(pset.thisptr, prop.thisptr)
-        if 'points' in kw:
-            assert len(kw['points'])==3, 'points list not of length 3'
-            self.SetPoints(kw['points'][0], kw['points'][1], kw['points'][2])
-            del kw['points']
-        super(CSPrimCurve, self).__init__(pset, prop, *args, **kw)
+        try:
+            if points is not None:
+                if len(points)!=3:
+                    raise ValueError(f'points must be three sequences x, y, z (shape (3, N)), got {len(points)}')
+                self.SetPoints(points[0], points[1], points[2])
+            super(CSPrimCurve, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def AddPoint(self, point):
-        """ AddPoint(point)
-
-        Add a single point to the list.
-
-        :param point: (3,) array -- Add a single 3D point
+    def AddPoint(self, point: Vec3) -> None:
         """
-        assert len(point)==3, "CSPrimSphere:SetCenter: length of array needs to be 3"
+        Append a point.
+
+        Parameters
+        ----------
+        point : sequence of 3 floats
+            The point, in drawing units.
+        """
+        CheckVec(point, 'point')
         ptr = <_CSPrimCurve*>self._ptr()
         cdef double dp[3]
         for n in range(3):
             dp[n] = point[n]
         ptr.AddPoint(dp)
 
-    def SetPoints(self, x, y, z):
-        """ SetPoints(x, y, z)
-
-        Set an array of 3D coordinates
-
-        :param x,y,z: each (N,) array -- Array of 3D point components
+    def SetPoints(self, x: Lines, y: Lines, z: Lines) -> None:
         """
-        assert len(x)==len(y)==len(z), 'SetPoints: each component must be of equal length'
-        assert len(x)>0, 'SetPoints: empty list!'
+        Set the points, replacing the existing ones.
+
+        Parameters
+        ----------
+        x, y, z : sequence of floats
+            The coordinates of the points, in drawing units.
+
+        Raises
+        ------
+        ValueError
+            If they are empty or of different lengths.
+        """
+        if not len(x)==len(y)==len(z):
+            raise ValueError(f'SetPoints: x, y and z must have the same length, got {len(x)}, {len(y)} and {len(z)}')
+        if len(x)==0:
+            raise ValueError('SetPoints: no points given')
         ptr = <_CSPrimCurve*>self._ptr()
         ptr.ClearPoints()
         cdef double dp[3]
@@ -1064,35 +1536,49 @@ cdef class CSPrimCurve(CSPrimitives):
             dp[2] = z[n]
             ptr.AddPoint(dp)
 
-    def GetPoint(self, idx):
-        """ GetPoint(idx)
+    def GetPoint(self, idx: int) -> npt.NDArray[np.float64]:
+        """
+        Get one point.
 
-        Get a point with a given index.
+        Parameters
+        ----------
+        idx : int
+            Index of the point.
 
-        :param idx: int -- Index of point requested.
-        :return point: (3,) array -- Point coordinate at index `idx`
+        Returns
+        -------
+        numpy.ndarray
+            The point, shape (3,), in drawing units.
+
+        Raises
+        ------
+        IndexError
+            If `idx` is out of range.
         """
         ptr = <_CSPrimCurve*>self._ptr()
         cdef double dp[3]
         if not ptr.GetPoint(idx, dp):
-            raise Exception('GetPoint: invalid index')
+            raise IndexError(f'GetPoint: point index {idx} out of range for {ptr.GetNumberOfPoints()} points')
         point = np.zeros(3)
         for n in range(3):
             point[n] = dp[n]
         return point
 
-    def ClearPoints(self):
+    def ClearPoints(self) -> None:
         """
-        Clear all points.
+        Remove all points.
         """
         ptr = <_CSPrimCurve*>self._ptr()
         ptr.ClearPoints()
 
-    def GetNumberOfPoints(self):
+    def GetNumberOfPoints(self) -> int:
         """
         Get the number of points.
 
-        :return num: int -- Get the number of points.
+        Returns
+        -------
+        int
+            The number of points.
         """
         ptr = <_CSPrimCurve*>self._ptr()
         return ptr.GetNumberOfPoints()
@@ -1100,270 +1586,427 @@ cdef class CSPrimCurve(CSPrimitives):
 
 ###############################################################################
 cdef class CSPrimWire(CSPrimCurve):
-    """ Wire Primitive
-
-    A wire is a curve with a given radius.
-
-    Parameters
-    ----------
-    radius : float
-        Wire radius
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A wire: a polyline through 3D points, with a radius.
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, points: Points3 | None = None, radius: float | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a wire; ``prop.AddWire(points, radius)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the wire belongs to.
+        points : array_like, shape (3, N), optional
+            The points as three sequences x, y, z, shape (3, N), in drawing
+            units.
+        radius : float, optional
+            The radius, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimWire, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimWire(pset.thisptr, prop.thisptr)
-        if 'radius' in kw:
-            self.SetWireRadius(kw['radius'])
-            del kw['radius']
-        super(CSPrimWire, self).__init__(pset, prop, *args, **kw)
+        try:
+            if radius is not None:
+                self.SetWireRadius(radius)
+            super(CSPrimWire, self).__init__(pset, prop, points=points, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
 
-    def SetWireRadius(self, val):
-        """ SetWireRadius(val)
+    def SetWireRadius(self, val: float) -> None:
+        """
+        Set the radius.
 
-        Set the wire radius
-
-        :param val: float -- Set the wire radius
+        Parameters
+        ----------
+        val : float
+            The radius, in drawing units.
         """
         ptr = <_CSPrimWire*>self._ptr()
         ptr.SetWireRadius(val)
 
-    def GetWireRadius(self):
+    def GetWireRadius(self) -> float:
         """
-        Get the wire radius.
+        Get the radius.
 
-        :returns: float -- Wire radius.
+        Returns
+        -------
+        float
+            The radius, in drawing units.
         """
         ptr = <_CSPrimWire*>self._ptr()
         return ptr.GetWireRadius()
 
 ###############################################################################
 cdef class CSPrimPolyhedron(CSPrimitives):
-    """ Polyhedron Primitive
-
-    A polyhedron is a 3D solid with flat polygonal faces (currently only triangles).
-
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A solid bounded by flat faces, given as vertices and faces that list
+    vertex indices.
+
+    Examples
+    --------
+    A tetrahedron:
+
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> ph = metal.AddPolyhedron()
+    >>> for v in ([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]):
+    ...     ph.AddVertex(*v)
+    >>> for f in ([0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]):
+    ...     ph.AddFace(f)
+    >>> ph.GetNumFaces()
+    4
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, priority: int = 0, no_init: bool = False):
+        """
+        Create an empty polyhedron; ``prop.AddPolyhedron()`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the polyhedron belongs to.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimPolyhedron, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimPolyhedron(pset.thisptr, prop.thisptr)
-        super(CSPrimPolyhedron, self).__init__(pset, prop, *args, **kw)
+        try:
+            super(CSPrimPolyhedron, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def Reset(self):
+    def Reset(self) -> None:
         """
-        Reset the polyhedron, that means removeing all faces.
+        Remove all vertices and faces.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         ptr.Reset()
 
-    def AddVertex(self, x, y, z):
-        """ AddVertex(x, y, z)
+    def AddVertex(self, x: float, y: float, z: float) -> None:
+        """
+        Append a vertex; the first one has index 0.
 
-        Add a single 3D vertex.
-
-        :param x,y,z: float,float,float -- 3D vertex
+        Parameters
+        ----------
+        x, y, z : float
+            The vertex, in drawing units.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         ptr.AddVertex(x, y, z)
 
-    def GetVertex(self, idx):
-        """ GetVertex(idx)
+    def GetVertex(self, idx: int) -> npt.NDArray[np.float64]:
+        """
+        Get one vertex.
 
-        Get the vertex with index `idx`.
+        Parameters
+        ----------
+        idx : int
+            Index of the vertex.
 
-        :param idx: int -- Vertex index to return
-        :returns point: (3,) array -- Vertex coordinate at index `idx`
+        Returns
+        -------
+        numpy.ndarray
+            The vertex, shape (3,), in drawing units.
+
+        Raises
+        ------
+        IndexError
+            If `idx` is out of range.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
-        assert idx>=0 and idx<ptr.GetNumVertices(), "Error: invalid vertex index"
+        if idx<0 or idx>=ptr.GetNumVertices():
+            raise IndexError(f'GetVertex: vertex index {idx} out of range for {ptr.GetNumVertices()} vertices')
         cdef double* p
         p = ptr.GetVertex(idx)
-        assert p!=NULL
+        if p==NULL:
+            raise RuntimeError(f'GetVertex: no data for vertex {idx}')
         pyp = np.zeros(3)
         for n in range(3):
             pyp[n] = p[n]
         return pyp
 
-    def GetNumVertices(self):
+    def GetNumVertices(self) -> int:
         """
         Get the number of vertices.
 
-        :returns num: int -- Number of vertices
+        Returns
+        -------
+        int
+            The number of vertices.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         return ptr.GetNumVertices()
 
-    def GetFaceValid(self, idx):
+    def GetFaceValid(self, idx: int) -> bool:
         """
-        Get if face with index "idx" is valid
+        Check that a face is valid.
 
-        :param idx: int -- Face index to return
-        :returns: bool -- valid face
+        Parameters
+        ----------
+        idx : int
+            Index of the face.
+
+        Returns
+        -------
+        bool
+            True if valid.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         return ptr.GetFaceValid(idx)
 
-    def AddFace(self, verts):
-        """ AddFace(verts)
+    def AddFace(self, verts: Sequence[int]) -> None:
+        """
+        Append a face.
 
-        Add a face with a given list of vertices.
-        The vertices have to be added already.
-        Currently only triangle faces are possible.
-
-        :params verts: (N,) array -- Face with N vericies
+        Parameters
+        ----------
+        verts : sequence of int
+            Indices of its corners, of vertices added before; three or more,
+            in order around the face.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         ptr.AddFace(verts)
 
-    def GetFace(self, idx):
-        """ GetFace(idx)
+    def GetFace(self, idx: int) -> npt.NDArray[np.int32]:
+        """
+        Get the vertex indices of one face.
 
-        Get the face vertex indicies for the given face index `idx`
+        Parameters
+        ----------
+        idx : int
+            Index of the face.
 
-        :param idx: int -- Face index to return
-        :returns: (N,) array -- Vertices array for face with index `idx`
+        Returns
+        -------
+        numpy.ndarray
+            The vertex indices, in order around the face.
+
+        Raises
+        ------
+        IndexError
+            If `idx` is out of range.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         if idx<0 or idx>=ptr.GetNumFaces():
-            raise Exception("Error: invalid face index")
+            raise IndexError(f'GetFace: face index {idx} out of range for {ptr.GetNumFaces()} faces')
         cdef int *i_v
         cdef unsigned int numVert=0
         i_v = ptr.GetFace(idx, numVert)
         if i_v==NULL:
-            raise Exception("Error: invalid face values")
+            raise RuntimeError(f'GetFace: no data for face {idx}')
         face = np.zeros(numVert, np.int32)
         for n in range(numVert):
             face[n] = i_v[n]
         return face
 
-    def GetNumFaces(self):
+    def GetNumFaces(self) -> int:
         """
         Get the number of faces.
 
-        :return num: int -- number of faces
+        Returns
+        -------
+        int
+            The number of faces.
         """
         ptr = <_CSPrimPolyhedron*>self._ptr()
         return ptr.GetNumFaces()
 
 ###############################################################################
 cdef class CSPrimPolyhedronReader(CSPrimPolyhedron):
-    """ Polyhedron Reader
-
-    This primitives creates a polyhedron by reading a STL or PLY file.
-
-    Parameters
-    ----------
-    filename : str
-        File name to read
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A polyhedron read from an STL or PLY file.
+
+    The file is read when the structure is used, e.g. by a solver, or by
+    `ReadFile`. Its coordinates are taken as drawing units.
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, filename: str | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a polyhedron from a file; ``prop.AddPolyhedronReader(filename)``
+        does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the polyhedron belongs to.
+        filename : str, optional
+            The file, ``.stl`` or ``.ply``.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimPolyhedronReader, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimPolyhedronReader(pset.thisptr, prop.thisptr)
-        if 'filename' in kw:
-            self.SetFilename(kw['filename'])
-            del kw['filename']
-        super(CSPrimPolyhedronReader, self).__init__(pset, prop, *args, **kw)
+        try:
+            if filename is not None:
+                self.SetFilename(filename)
+            super(CSPrimPolyhedronReader, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def SetFilename(self, fn):
-        """ SetFilename(fn)
+    def SetFilename(self, fn: str) -> None:
+        """
+        Set the file to read, and the file type from its extension.
 
-        Set the file name to read. This will try set the propper file type as well.
-
-        :param fn: str -- File name to read
+        Parameters
+        ----------
+        fn : str
+            The file; ``.stl`` sets type 1, ``.ply`` type 2 (in any case),
+            anything else 0 (unknown, see `SetFileType`).
         """
         ptr = <_CSPrimPolyhedronReader*>self._ptr()
-        if fn.endswith('.stl'):
+        if fn.lower().endswith('.stl'):
             self.SetFileType(1)
-        elif fn.endswith('.ply'):
+        elif fn.lower().endswith('.ply'):
             self.SetFileType(2)
         else:
             self.SetFileType(0)
         ptr.SetFilename(fn.encode('UTF-8'))
 
-    def GetFilename(self):
+    def GetFilename(self) -> str:
         """
-        Get the file name.
+        Get the file to read.
 
-        :returns fn: str -- File name to read
+        Returns
+        -------
+        str
+            The file name.
         """
         ptr = <_CSPrimPolyhedronReader*>self._ptr()
-        return ptr.GetFilename()
+        return ptr.GetFilename().decode('UTF-8')
 
-    def SetFileType(self, t):
-        """ SetFileType(t)
+    def SetFileType(self, t: int) -> None:
+        """
+        Set the file type.
 
-        Set the file type. 1 --> STL-File, 2 --> PLY, 0 --> other/unknown
-
-        :param t: int -- File type (see above)
+        Parameters
+        ----------
+        t : {0, 1, 2}
+            1 for STL, 2 for PLY, 0 for unknown, which cannot be read.
         """
         ptr = <_CSPrimPolyhedronReader*>self._ptr()
         ptr.SetFileType(t)
 
-    def GetFileType(self):
+    def GetFileType(self) -> int:
         """
-        Get the file type. 1 --> STL-File, 2 --> PLY, 0 --> other/unknown
+        Get the file type.
 
-        :return t: int -- File type (see above)
+        Returns
+        -------
+        int
+            1 for STL, 2 for PLY, 0 for unknown.
         """
         ptr = <_CSPrimPolyhedronReader*>self._ptr()
         return ptr.GetFileType()
 
-    def ReadFile(self):
+    def ReadFile(self) -> bool:
         """
-        Issue to read the file.
+        Read the file now.
 
-        :return succ: bool -- True on successful read
+        Returns
+        -------
+        bool
+            True.
 
-        :raises RuntimeError: If it is not possible to read the file, for whatever reason.
+        Raises
+        ------
+        RuntimeError
+            If the file cannot be read; the reason is printed.
         """
         ptr = <_CSPrimPolyhedronReader*>self._ptr()
         success = ptr.ReadFile()
         if success != True:
-            raise RuntimeError('Cannot read file {}. Check file name, file location, or its content.'.format(self.GetFilename().decode()))
+            raise RuntimeError('Cannot read file {}. Check file name, file location, or its content.'.format(self.GetFilename()))
         return success
 
 ###############################################################################
 cdef class CSPrimMultiBox(CSPrimitives):
-    """Multi-Box (Multi-Cube) Primitive.
-
-    A collection of axis-aligned boxes defined by (start, stop) pairs.
-    Mostly used for already-discretized objects.
-
-    Use :meth:`AddBox` to add individual boxes, or pass them via the
-    ``boxes`` keyword argument.
-
-    :param boxes: list of (start, stop) pairs, each a length-3 array
     """
-    def __init__(self, ParameterSet pset, CSProperties prop, *args, no_init=False, **kw):
+    A set of boxes, as one primitive; e.g. for a voxelised object.
+
+    Examples
+    --------
+    >>> from CSXCAD import ContinuousStructure
+    >>> metal = ContinuousStructure().AddMetal('metal')
+    >>> mb = metal.AddMultiBox([([0, 0, 0], [1, 1, 1]), ([2, 0, 0], [3, 1, 1])])
+    >>> mb.GetQtyBoxes()
+    2
+    """
+    def __init__(self, ParameterSet pset, CSProperties prop, *, boxes: Sequence[tuple[Vec3, Vec3]] | None = None, priority: int = 0, no_init: bool = False):
+        """
+        Create a multi-box; ``prop.AddMultiBox(boxes)`` does the same.
+
+        Parameters
+        ----------
+        pset : ParameterSet
+            Parameter set, for values given as expressions.
+        prop : CSProperties
+            The property the boxes belong to.
+        boxes : sequence of (start, stop), optional
+            The boxes, each as two opposite corners, in drawing units.
+        priority : int
+            Where primitives overlap, the higher priority wins.
+        no_init : bool
+            Internal: create the Python object without a C++ object.
+        """
         if no_init:
             super(CSPrimMultiBox, self).__init__(pset, prop, no_init=True)
             return
         if not self.thisptr:
+            _check_parents(pset, prop)
             self.thisptr = new _CSPrimMultiBox(pset.thisptr, prop.thisptr)
-        if 'boxes' in kw:
-            for start, stop in kw['boxes']:
-                self.AddBox(start, stop)
-            del kw['boxes']
-        super(CSPrimMultiBox, self).__init__(pset, prop, *args, **kw)
+        try:
+            if boxes is not None:
+                for start, stop in boxes:
+                    self.AddBox(start, stop)
+            super(CSPrimMultiBox, self).__init__(pset, prop, priority=priority)
+        except BaseException:
+            _discard(self)
+            raise
 
-    def AddBox(self, start, stop):
-        """Add a box defined by start and stop coordinates.
-
-        :param start: (3,) array -- lower corner
-        :param stop:  (3,) array -- upper corner
-        :returns: self (for chaining)
+    def AddBox(self, start: Vec3, stop: Vec3) -> CSPrimMultiBox:
         """
-        assert len(start) == 3 and len(stop) == 3, \
-            'CSPrimMultiBox.AddBox: start and stop must have length 3'
+        Add a box.
+
+        Parameters
+        ----------
+        start, stop : sequence of 3 floats
+            Two opposite corners, in drawing units.
+
+        Returns
+        -------
+        CSPrimMultiBox
+            This multi-box, for chaining.
+        """
+        CheckVec(start, 'start')
+        CheckVec(stop, 'stop')
         cdef _CSPrimMultiBox *ptr = <_CSPrimMultiBox*>self._ptr()
         cdef int idx = ptr.GetQtyBoxes()
         ptr.AddBox(-1)
@@ -1372,14 +2015,28 @@ cdef class CSPrimMultiBox(CSPrimitives):
             ptr.SetCoord(idx * 6 + 2 * n + 1, stop[n])
         return self
 
-    def GetBox(self, idx):
-        """Get the start and stop coordinates of box *idx*.
+    def GetBox(self, idx: int) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """
+        Get one box.
 
-        :param idx: int -- box index (0-based)
-        :returns: (start, stop) tuple of (3,) ndarrays
+        Parameters
+        ----------
+        idx : int
+            Index of the box, from 0.
+
+        Returns
+        -------
+        start, stop : numpy.ndarray
+            Its corners, shape (3,) each, in drawing units.
+
+        Raises
+        ------
+        IndexError
+            If `idx` is out of range.
         """
         cdef _CSPrimMultiBox *ptr = <_CSPrimMultiBox*>self._ptr()
-        assert idx < ptr.GetQtyBoxes(), 'CSPrimMultiBox.GetBox: index out of range'
+        if idx<0 or idx>=ptr.GetQtyBoxes():
+            raise IndexError(f'GetBox: box index {idx} out of range for {ptr.GetQtyBoxes()} boxes')
         start = np.zeros(3)
         stop  = np.zeros(3)
         for n in range(3):
@@ -1387,19 +2044,32 @@ cdef class CSPrimMultiBox(CSPrimitives):
             stop[n]  = ptr.GetCoord(idx * 6 + 2 * n + 1)
         return start, stop
 
-    def GetQtyBoxes(self):
-        """Return the number of boxes."""
+    def GetQtyBoxes(self) -> int:
+        """
+        Get the number of boxes.
+
+        Returns
+        -------
+        int
+            The number of boxes.
+        """
         return (<_CSPrimMultiBox*>self._ptr()).GetQtyBoxes()
 
-    def DeleteBox(self, idx):
-        """Delete box at index *idx*.
+    def DeleteBox(self, idx: int) -> None:
+        """
+        Remove one box.
 
-        :param idx: int -- box index (0-based)
+        Parameters
+        ----------
+        idx : int
+            Index of the box, from 0.
         """
         (<_CSPrimMultiBox*>self._ptr()).DeleteBox(idx)
 
-    def ClearOverlap(self):
-        """Remove any overlapping boxes."""
+    def ClearOverlap(self) -> None:
+        """
+        Drop coordinates left over after the last complete box.
+        """
         (<_CSPrimMultiBox*>self._ptr()).ClearOverlap()
 
 RegisterWrapperFactory(PRIMITIVE, CSPrimitives._from_address)
