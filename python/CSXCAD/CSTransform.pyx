@@ -110,9 +110,12 @@ cdef class CSTransform:
                                            <void*>&self.thisptr)
 
     def __dealloc__(self):
-        # a transform is owned by the primitive/property it belongs to
+        # A transform of a primitive or property belongs to it and can outlive
+        # this wrapper; one made here, which nothing took over, dies with it.
         if self.thisptr != NULL:
             self.thisptr.SetDestructionCallback(NULL, NULL)
+            if not self.thisptr.IsOwned():
+                del self.thisptr
 
     cdef _CSTransform* _ptr(self) except NULL:
         """ Access the C++ instance, raising if it has already been destroyed.
@@ -140,9 +143,8 @@ cdef class CSTransform:
         CSTransform
             The copy; changing it leaves this one alone.
         """
-        cdef CSTransform obj = CSTransform.__new__(CSTransform)
-        obj.thisptr = new _CSTransform(self._ptr())
-        obj._SetPtr(obj.thisptr)
+        cdef CSTransform obj = CSTransform(no_init=True)
+        obj._SetPtr(new _CSTransform(self._ptr()))
         return obj
 
     def Reset(self) -> None:
