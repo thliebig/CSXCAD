@@ -73,6 +73,9 @@ there are unreleased changes. It becomes the next release entry.
   C++: `ContinuousStructure::GetPropertyByCoordPriority()` takes the list of
   primitives as `const std::vector<CSPrimitives*>&`; rebuild code that uses
   it.
+- Matlab: `AddConductingSheet` falls back to `AddMetal` only for a zero
+  conductivity, no longer for a zero thickness, and no longer warns about
+  the range of conductivity and thickness.
 
 ### Fixed
 

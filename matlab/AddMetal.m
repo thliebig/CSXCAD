@@ -2,6 +2,8 @@ function CSX = AddMetal(CSX, name)
 %function CSX = AddMetal(CSX, name)
 %
 % Add a metal property (PEC) to CSX with the given name.
+% For a conductor with finite conductivity see AddConductingSheet, or
+% AddMaterial with 'Kappa'.
 % Remember to add at least one or more geometrical primitives to any
 % property.
 %
@@ -10,7 +12,7 @@ function CSX = AddMetal(CSX, name)
 %     CSX = AddMetal(CSX,'metal'); %create PEC with propName 'metal'
 %     CSX = AddBox(CSX,'metal',10,[0 0 0],[100 100 200]); %assign box
 %
-% See also AddMaterial, AddExcitation, AddProbe, AddDump, AddBox
+% See also AddConductingSheet, AddMaterial, AddExcitation, AddProbe, AddDump, AddBox
 % 
 % CSXCAD matlab interface
 % -----------------------

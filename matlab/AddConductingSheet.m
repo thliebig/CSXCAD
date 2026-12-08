@@ -1,9 +1,12 @@
 function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 %function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 %
-% Add a conducting sheet property to CSX with the given name.
-% Remember to add at least one or more 2D!! geometrical primitives to this
-% property.
+% Add a conductor with finite conductivity, e.g. copper, to CSX with the
+% given name. For a perfect conductor see AddMetal; AddMaterial with 'Kappa'
+% describes a conductor with finite conductivity too, as a lossy medium.
+% Remember to add at least one or more geometrical primitives to any
+% property. The thickness is for 2D primitives, which have none of their
+% own.
 %
 % optional arguments:
 % - 'Roughness':    surface roughness, the rms height of the surface
@@ -13,7 +16,7 @@ function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 %                   modelled, if at all, is up to the solver.
 %
 % Hint:
-%   Set the thickness to 0 to fall back to a perfect metal (AddMetal)
+%   Set the conductivity to 0 to fall back to a perfect metal (AddMetal)
 %
 % example:
 %
@@ -32,27 +35,14 @@ function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 % author: Thorsten Liebig 2012
 
 
-% fall back to ideal pec for t==0 or c==0
-if ((thickness==0) || (conductivity==0))
+% fall back to ideal pec for a zero conductivity
+if (conductivity==0)
     CSX = AddMetal(CSX,name);
     return;
 end
 
 if ((conductivity<0) || (thickness<0))
     error('CSXCAD:AddConductingSheet','a negative conductivity or thickness is invalid');
-end
-
-if (conductivity<1e6)
-    warning('CSXCAD:AddConductingSheet','a conductivity below 1MA/Vm is not recommended');
-end
-
-if (thickness>500e-6)
-    warning('CSXCAD:AddConductingSheet','a thickness greater than 500um is not recommended');
-end
-
-
-if (thickness<1e-6)
-    warning('CSXCAD:AddConductingSheet','a thickness lower than 1um is not recommended');
 end
 
 CSX = AddProperty(CSX, 'ConductingSheet', name,'Conductivity',conductivity,'Thickness',thickness,varargin{:});

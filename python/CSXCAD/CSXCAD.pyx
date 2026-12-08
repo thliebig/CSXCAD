@@ -599,7 +599,8 @@ cdef class ContinuousStructure:
             values count only after ``SetIsotropy(False)``, see
             :class:`CSPropMaterial`.
         kappa : float or sequence of 3 floats, optional
-            Electric conductivity, in S/m; 0 if not given.
+            Electric conductivity, in S/m, e.g. 56e6 for copper; 0 if not
+            given.
         sigma : float or sequence of 3 floats, optional
             Magnetic conductivity, in Ohm/m; 0 if not given.
         density : float, optional
@@ -735,7 +736,9 @@ cdef class ContinuousStructure:
 
     def AddMetal(self, name: str, *, color: Color | None = None, alpha: int = 255) -> CSPropMetal:
         """
-        Add a metal, a perfect electric conductor (PEC).
+        Add a metal, a perfect electric conductor (PEC). For a conductor with
+        finite conductivity see `AddConductingSheet`, or `AddMaterial` with
+        `kappa`.
 
         Parameters
         ----------
@@ -763,7 +766,9 @@ cdef class ContinuousStructure:
 
     def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
         """
-        Add a thin conducting sheet with finite conductivity.
+        Add a conductor with finite conductivity, e.g. copper. For a perfect
+        conductor see `AddMetal`; `AddMaterial` with `kappa` describes a
+        conductor with finite conductivity too, as a lossy medium.
 
         Parameters
         ----------
@@ -772,7 +777,8 @@ cdef class ContinuousStructure:
         conductivity : float, optional
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
-            Thickness of the modelled sheet, in m, e.g. 18e-6.
+            Thickness for 2D primitives, which have none of their own, in m,
+            e.g. 18e-6.
         roughness : float, optional
             Surface roughness, the rms height of the surface profile (Rq),
             in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
@@ -787,7 +793,7 @@ cdef class ContinuousStructure:
         Returns
         -------
         CSPropConductingSheet
-            The new sheet property; add sheets (2D primitives) to it.
+            The new conductor; add its primitives with e.g. ``AddBox``.
         """
         return self.__CreateProperty('ConductingSheet', name, conductivity=conductivity, thickness=thickness, roughness=roughness, color=color, alpha=alpha)
 

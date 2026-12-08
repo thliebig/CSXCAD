@@ -8,7 +8,7 @@ function CSX = AddMaterial(CSX, name, varargin)
 % Use SetMaterialProperty to define the material constants:
 % - 'Epsilon':  relative electric permitivity
 % - 'Mue':      relative magnetic permeability
-% - 'Kappa':    electric conductivity
+% - 'Kappa':    electric conductivity, in S/m, e.g. 56e6 for copper
 % - 'Sigma':    magnetc conductivity (non-physical property)
 %
 % examples:

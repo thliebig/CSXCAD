@@ -44,8 +44,8 @@ csx.Write2XML('microstrip.xml')
 ## What it covers
 
 - **Properties**: materials (permittivity, permeability, conductivity, also
-  as functions of space or from an HDF5 file), metals, conducting sheets,
-  lumped elements, excitations, probes, field dumps
+  as functions of space or from an HDF5 file), metals (perfect or of finite
+  conductivity), lumped elements, excitations, probes, field dumps
 - **Primitives**: boxes, cylinders, spheres and their shells, polygons
   (flat, extruded, rotated), curves, wires, polyhedra (also from STL and
   PLY files), each with its own translation, rotation and scaling

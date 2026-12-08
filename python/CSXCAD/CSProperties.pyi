@@ -1099,8 +1099,8 @@ class CSPropMetal(CSProperties):
     A perfect electric conductor (PEC).
 
     For a conductor with finite conductivity see
-    :class:`CSPropConductingSheet` (thin sheets) or a
-    :class:`CSPropMaterial` with `kappa`.
+    :class:`CSPropConductingSheet` or a :class:`CSPropMaterial` with
+    `kappa`.
     """
     def __init__(self, pset: ParameterSet, *, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False) -> None:
         """
@@ -1124,17 +1124,22 @@ class CSPropMetal(CSProperties):
 
 class CSPropConductingSheet(CSPropMetal):
     """
-    A thin sheet of a conductor with finite conductivity, modelled with its
-    thickness instead of resolving it in the mesh.
+    A conductor with finite conductivity, e.g. copper.
 
-    Its primitives should be sheets (2D). An optional surface roughness
-    describes the rms height of the surface profile; how it is modelled, if
-    at all, is up to the solver.
+    Its primitives give its shape; a 2D primitive (a sheet) has no thickness
+    of its own and takes `thickness`. An optional surface roughness
+    describes the rms height of the surface profile. How a solver models the
+    conductor and its roughness is up to the solver.
+
+    For a perfect conductor see :class:`CSPropMetal`. A
+    :class:`CSPropMaterial` with `kappa` describes a conductor with finite
+    conductivity too, as a lossy medium.
     """
     def __init__(self, pset: ParameterSet, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False) -> None:
         """
-        Create a conducting sheet; ``csx.AddConductingSheet(name, ...)`` does
-        the same and adds it to the structure.
+        Create a conductor with finite conductivity;
+        ``csx.AddConductingSheet(name, ...)`` does the same and adds it to the
+        structure.
 
         Parameters
         ----------
@@ -1143,7 +1148,8 @@ class CSPropConductingSheet(CSPropMetal):
         conductivity : float, optional
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
-            Thickness of the modelled sheet, in m, e.g. 18e-6.
+            Thickness for 2D primitives, which have none of their own, in m,
+            e.g. 18e-6.
         roughness : float, optional
             Surface roughness, the rms height of the surface profile (Rq),
             in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
@@ -1178,7 +1184,7 @@ class CSPropConductingSheet(CSPropMetal):
         """
     def SetThickness(self, val: float) -> None:
         """
-        Set the thickness of the modelled sheet.
+        Set the thickness for 2D primitives, which have none of their own.
 
         Parameters
         ----------
@@ -1187,7 +1193,7 @@ class CSPropConductingSheet(CSPropMetal):
         """
     def GetThickness(self) -> float:
         """
-        Get the thickness of the modelled sheet.
+        Get the thickness for 2D primitives, which have none of their own.
 
         Returns
         -------
