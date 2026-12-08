@@ -1,9 +1,16 @@
-function CSX = AddConductingSheet(CSX, name, conductivity, thickness)
-%function CSX = AddConductingSheet(CSX, name, conductivity, thickness)
+function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
+%function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 %
 % Add a conducting sheet property to CSX with the given name.
 % Remember to add at least one or more 2D!! geometrical primitives to this
 % property.
+%
+% optional arguments:
+% - 'Roughness':    surface roughness, the rms height of the surface
+%                   profile (Rq), in m; 0 (default) is a smooth surface.
+%                   For a Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra;
+%                   Rz has no fixed relation to Rq. How the roughness is
+%                   modelled, if at all, is up to the solver.
 %
 % Hint:
 %   Set the thickness to 0 to fall back to a perfect metal (AddMetal)
@@ -14,6 +21,9 @@ function CSX = AddConductingSheet(CSX, name, conductivity, thickness)
 %     CSX = AddConductingSheet(CSX,'copper',56e6,40e-6);
 %     % assign box the 2D box --> 40um thick sheet
 %     CSX = AddBox(CSX,'copper',10,[0 -50 200],[1000 50 200]);
+%
+%     % the same copper with a surface roughness of 1um rms
+%     CSX = AddConductingSheet(CSX,'rough_copper',56e6,40e-6,'Roughness',1e-6);
 %
 % See also AddMaterial, AddMetal, AddExcitation, AddBox
 %
@@ -45,4 +55,4 @@ if (thickness<1e-6)
     warning('CSXCAD:AddConductingSheet','a thickness lower than 1um is not recommended');
 end
 
-CSX = AddProperty(CSX, 'ConductingSheet', name,'Conductivity',conductivity,'Thickness',thickness);
+CSX = AddProperty(CSX, 'ConductingSheet', name,'Conductivity',conductivity,'Thickness',thickness,varargin{:});

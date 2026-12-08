@@ -283,7 +283,7 @@ class Test_CSPrimMethods(unittest.TestCase):
         self.assertEqual( prop2.GetDirection(), 0)  
 
     def test_cond_sheet(self):
-        prop = CSProperties.CSPropConductingSheet(self.pset, conductivity=56e6, thickness=35e-6)
+        prop = CSProperties.CSPropConductingSheet(self.pset, conductivity=56e6, thickness=35e-6, roughness=1e-6)
 
         self.assertTrue(prop.GetMaterial())
         self.assertEqual( prop.GetType(), CSProperties.PropertyType.CONDUCTINGSHEET + CSProperties.PropertyType.METAL)
@@ -299,6 +299,7 @@ class Test_CSPrimMethods(unittest.TestCase):
 
         self.assertEqual( prop2.GetConductivity(), 56e6)
         self.assertEqual( prop2.GetThickness(), 35e-6)
+        self.assertEqual( prop2.GetRoughness(), 1e-6)
 
     def test_excitation(self):
         prop = CSProperties.CSPropExcitation(self.pset, exc_type=1, exc_val=[-1.0, 0, 1.0], delay=1e-9)

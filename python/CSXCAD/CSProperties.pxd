@@ -206,6 +206,9 @@ cdef extern from "CSXCAD/CSPropConductingSheet.h":
             void SetThickness(double val)
             double GetThickness()
 
+            void SetRoughness(double val)
+            double GetRoughness()
+
 cdef class CSPropConductingSheet(CSPropMetal):
     pass
 

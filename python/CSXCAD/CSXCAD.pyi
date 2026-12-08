@@ -501,7 +501,7 @@ class ContinuousStructure:
         >>> pec.GetQtyPrimitives()
         1
         """
-    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
+    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
         """
         Add a thin conducting sheet with finite conductivity.
 
@@ -513,6 +513,12 @@ class ContinuousStructure:
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
             Thickness of the modelled sheet, in m, e.g. 18e-6.
+        roughness : float, optional
+            Surface roughness, the rms height of the surface profile (Rq),
+            in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
+            Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
+            fixed relation to Rq. How it is modelled, if at all, is up to
+            the solver.
         color : str or sequence of int, optional
             Fill and edge colour for display.
         alpha : int

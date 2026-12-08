@@ -1127,9 +1127,11 @@ class CSPropConductingSheet(CSPropMetal):
     A thin sheet of a conductor with finite conductivity, modelled with its
     thickness instead of resolving it in the mesh.
 
-    Its primitives should be sheets (2D).
+    Its primitives should be sheets (2D). An optional surface roughness
+    describes the rms height of the surface profile; how it is modelled, if
+    at all, is up to the solver.
     """
-    def __init__(self, pset: ParameterSet, *, conductivity: float | None = None, thickness: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False) -> None:
+    def __init__(self, pset: ParameterSet, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False) -> None:
         """
         Create a conducting sheet; ``csx.AddConductingSheet(name, ...)`` does
         the same and adds it to the structure.
@@ -1142,6 +1144,11 @@ class CSPropConductingSheet(CSPropMetal):
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
             Thickness of the modelled sheet, in m, e.g. 18e-6.
+        roughness : float, optional
+            Surface roughness, the rms height of the surface profile (Rq),
+            in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
+            Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
+            fixed relation to Rq.
         name : str, optional
             The name of the property.
         color : str or sequence of int, optional
@@ -1186,6 +1193,28 @@ class CSPropConductingSheet(CSPropMetal):
         -------
         float
             The thickness, in m.
+        """
+    def SetRoughness(self, val: float) -> None:
+        """
+        Set the surface roughness.
+
+        Parameters
+        ----------
+        val : float
+            Surface roughness, the rms height of the surface profile (Rq),
+            in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
+            Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
+            fixed relation to Rq.
+        """
+    def GetRoughness(self) -> float:
+        """
+        Get the surface roughness.
+
+        Returns
+        -------
+        float
+            The rms height of the surface profile (Rq), in m; 0 for a smooth
+            surface.
         """
 
 

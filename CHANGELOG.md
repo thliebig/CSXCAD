@@ -23,6 +23,9 @@ there are unreleased changes. It becomes the next release entry.
 - Python: `print(csx)` shows the whole model as a tree, properties with
   their primitives and the mesh; properties, primitives, the mesh and
   transformations show their main values when printed.
+- `ConductingSheet` has an optional surface roughness, the rms height of
+  the surface profile (Rq): `AddConductingSheet(..., roughness=)` in Python,
+  a `'Roughness'` argument in Matlab. Without one the XML stays as before.
 - `CSPropDiscMaterial::GetPolyDataModel()` returns the discrete-material
   surface as plain point and quad arrays, in structure coordinates or in the
   mesh coordinates of the data file, and as numpy arrays in Python.

@@ -761,7 +761,7 @@ cdef class ContinuousStructure:
         """
         return self.__CreateProperty('Metal', name, color=color, alpha=alpha)
 
-    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
+    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
         """
         Add a thin conducting sheet with finite conductivity.
 
@@ -773,6 +773,12 @@ cdef class ContinuousStructure:
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
             Thickness of the modelled sheet, in m, e.g. 18e-6.
+        roughness : float, optional
+            Surface roughness, the rms height of the surface profile (Rq),
+            in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
+            Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
+            fixed relation to Rq. How it is modelled, if at all, is up to
+            the solver.
         color : str or sequence of int, optional
             Fill and edge colour for display.
         alpha : int
@@ -783,7 +789,7 @@ cdef class ContinuousStructure:
         CSPropConductingSheet
             The new sheet property; add sheets (2D primitives) to it.
         """
-        return self.__CreateProperty('ConductingSheet', name, conductivity=conductivity, thickness=thickness, color=color, alpha=alpha)
+        return self.__CreateProperty('ConductingSheet', name, conductivity=conductivity, thickness=thickness, roughness=roughness, color=color, alpha=alpha)
 
     def AddExcitation(self, name: str, exc_type: int, exc_val: Vec3, *, delay: float | None = None, weight_file: str | None = None, color: Color | None = None, alpha: int = 255) -> CSPropExcitation:
         """

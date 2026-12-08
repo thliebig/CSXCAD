@@ -26,6 +26,7 @@ CSPropConductingSheet::CSPropConductingSheet(CSPropConductingSheet* prop, bool c
 	Init();
 	Conductivity.Copy(&prop->Conductivity);
 	Thickness.Copy(&prop->Thickness);
+	Roughness.Copy(&prop->Roughness);
 }
 CSPropConductingSheet::CSPropConductingSheet(unsigned int ID, ParameterSet* paraSet) : CSPropMetal(ID,paraSet) {Type=(CSProperties::PropertyType)(CONDUCTINGSHEET | METAL);Init();}
 
@@ -38,6 +39,7 @@ void CSPropConductingSheet::Init()
 {
 	Conductivity.SetValue(0);
 	Thickness.SetValue(0);
+	Roughness.SetValue(0);
 }
 
 
@@ -64,6 +66,16 @@ bool CSPropConductingSheet::Update(std::string *ErrStr)
 		PSErrorCode2Msg(EC,ErrStr);
 	}
 
+	EC=Roughness.Evaluate();
+	if (EC!=ParameterScalar::PS_NO_ERROR) bOK=false;
+	if ((EC!=ParameterScalar::PS_NO_ERROR)  && (ErrStr!=NULL))
+	{
+		std::stringstream stream;
+		stream << std::endl << "Error in ConductingSheet-Property Roughness-Value";
+		ErrStr->append(stream.str());
+		PSErrorCode2Msg(EC,ErrStr);
+	}
+
 	return bOK & CSPropMetal::Update(ErrStr);
 }
 
@@ -75,6 +87,9 @@ bool CSPropConductingSheet::Write2XML(TiXmlNode& root, bool parameterised, bool 
 
 	WriteTerm(Conductivity,*prop,"Conductivity",parameterised);
 	WriteTerm(Thickness,*prop,"Thickness",parameterised);
+	// a smooth surface (the default) writes no roughness, files without one stay as they are
+	if (Roughness.GetMode() || (Roughness.GetValue()!=0))
+		WriteTerm(Roughness,*prop,"Roughness",parameterised);
 
 	return true;
 }
@@ -90,6 +105,7 @@ bool CSPropConductingSheet::ReadFromXML(TiXmlNode &root)
 		std::cerr << "CSPropConductingSheet::ReadFromXML: Warning: Failed to read Conductivity. Set to 0." << std::endl;
 	if (ReadTerm(Thickness,*prop,"Thickness")==false)
 		std::cerr << "CSPropConductingSheet::ReadFromXML: Warning: Failed to read Thickness. Set to 0." << std::endl;
+	ReadTerm(Roughness,*prop,"Roughness"); // optional, none is a smooth surface
 
 	return true;
 }
@@ -100,4 +116,5 @@ void CSPropConductingSheet::ShowPropertyStatus(std::ostream& stream)
 	stream << " --- Conducting Sheet Properties --- " << std::endl;
 	stream << "  Conductivity: " << Conductivity.GetValueString() << std::endl;
 	stream << "  Thickness: "   << Thickness.GetValueString() << std::endl;
+	stream << "  Roughness: "   << Roughness.GetValueString() << std::endl;
 }

@@ -1661,9 +1661,11 @@ cdef class CSPropConductingSheet(CSPropMetal):
     A thin sheet of a conductor with finite conductivity, modelled with its
     thickness instead of resolving it in the mesh.
 
-    Its primitives should be sheets (2D).
+    Its primitives should be sheets (2D). An optional surface roughness
+    describes the rms height of the surface profile; how it is modelled, if
+    at all, is up to the solver.
     """
-    def __init__(self, ParameterSet pset, *, conductivity: float | None = None, thickness: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
+    def __init__(self, ParameterSet pset, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
         """
         Create a conducting sheet; ``csx.AddConductingSheet(name, ...)`` does
         the same and adds it to the structure.
@@ -1676,6 +1678,11 @@ cdef class CSPropConductingSheet(CSPropMetal):
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
             Thickness of the modelled sheet, in m, e.g. 18e-6.
+        roughness : float, optional
+            Surface roughness, the rms height of the surface profile (Rq),
+            in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
+            Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
+            fixed relation to Rq.
         name : str, optional
             The name of the property.
         color : str or sequence of int, optional
@@ -1696,10 +1703,15 @@ cdef class CSPropConductingSheet(CSPropMetal):
             self.SetConductivity(conductivity)
         if thickness is not None:
             self.SetThickness(thickness)
+        if roughness is not None:
+            self.SetRoughness(roughness)
         super(CSPropConductingSheet, self).__init__(pset, name=name, color=color, alpha=alpha)
 
     def _repr_items(self):
-        return [f'conductivity={_fmt(self.GetConductivity())}', f'thickness={_fmt(self.GetThickness())}']
+        items = [f'conductivity={_fmt(self.GetConductivity())}', f'thickness={_fmt(self.GetThickness())}']
+        if self.GetRoughness() != 0:
+            items.append(f'roughness={_fmt(self.GetRoughness())}')
+        return items
 
     def SetConductivity(self, val: float) -> None:
         """
@@ -1744,6 +1756,32 @@ cdef class CSPropConductingSheet(CSPropMetal):
             The thickness, in m.
         """
         return (<_CSPropConductingSheet*>self._ptr()).GetThickness()
+
+    def SetRoughness(self, val: float) -> None:
+        """
+        Set the surface roughness.
+
+        Parameters
+        ----------
+        val : float
+            Surface roughness, the rms height of the surface profile (Rq),
+            in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
+            Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
+            fixed relation to Rq.
+        """
+        (<_CSPropConductingSheet*>self._ptr()).SetRoughness(val)
+
+    def GetRoughness(self) -> float:
+        """
+        Get the surface roughness.
+
+        Returns
+        -------
+        float
+            The rms height of the surface profile (Rq), in m; 0 for a smooth
+            surface.
+        """
+        return (<_CSPropConductingSheet*>self._ptr()).GetRoughness()
 
 ###############################################################################
 cdef class CSPropExcitation(CSProperties):

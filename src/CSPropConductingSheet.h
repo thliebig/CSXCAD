@@ -57,6 +57,15 @@ public:
 	//! Get the Thickness as a string
 	const std::string GetThicknessTerm() {return Thickness.GetString();}
 
+	//! Set the surface roughness, the rms height of the surface profile (Rq); 0 is a smooth surface
+	void SetRoughness(double val) {Roughness.SetValue(val);}
+	//! Set the surface roughness, the rms height of the surface profile (Rq); 0 is a smooth surface
+	int  SetRoughness(const std::string val)  {return Roughness.SetValue(val);}
+	//! Get the surface roughness, the rms height of the surface profile (Rq)
+	double GetRoughness() {return Roughness.GetValue();}
+	//! Get the surface roughness as a string
+	const std::string GetRoughnessTerm() {return Roughness.GetString();}
+
 	virtual bool Update(std::string *ErrStr=NULL);
 
 	virtual bool Write2XML(TiXmlNode& root, bool parameterised=true, bool sparse=false);
@@ -67,4 +76,5 @@ public:
 protected:
 	ParameterScalar Conductivity;
 	ParameterScalar Thickness;
+	ParameterScalar Roughness;
 };

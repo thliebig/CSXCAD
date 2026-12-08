@@ -110,11 +110,20 @@ class TestXMLRoundTrip(unittest.TestCase):
     # ==================================================================
 
     def test_conducting_sheet(self):
-        self.csx.AddConductingSheet('cs', conductivity=56e6, thickness=18e-6)
+        self.csx.AddConductingSheet('cs', conductivity=56e6, thickness=18e-6, roughness=1.2e-6)
         p2 = self._prop(self._roundtrip(), 'cs')
         self.assertEqual(p2.GetTypeString(), 'ConductingSheet')
         self.assertAlmostEqual(p2.GetConductivity(), 56e6)
         self.assertAlmostEqual(p2.GetThickness(),    18e-6)
+        self.assertAlmostEqual(p2.GetRoughness(),    1.2e-6)
+
+    def test_conducting_sheet_smooth(self):
+        # a smooth sheet writes no roughness, so files without one stay as they are
+        self.csx.AddConductingSheet('cs', conductivity=56e6, thickness=18e-6)
+        p2 = self._prop(self._roundtrip(), 'cs')
+        with open(self.fn) as f:
+            self.assertNotIn('Roughness', f.read())
+        self.assertEqual(p2.GetRoughness(), 0)
 
     # ==================================================================
     # CSPropLumpedElement
