@@ -145,12 +145,14 @@ bool CSPrimPolygon::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 	dBoundBox[2*nP+1] = xmax;
 	dBoundBox[2*nPP] = ymin;
 	dBoundBox[2*nPP+1] = ymax;
-	m_Dimension=0;
+	// counted aside and stored once: another thread may read the dimension meanwhile
+	int dim=0;
 	for (int n=0;n<3;++n)
 	{
 		if (dBoundBox[2*n]!=dBoundBox[2*n+1])
-			++m_Dimension;
+			++dim;
 	}
+	m_Dimension=dim;
 	return accurate;
 }
 

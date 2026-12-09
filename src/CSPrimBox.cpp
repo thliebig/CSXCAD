@@ -87,15 +87,17 @@ bool CSPrimBox::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 	const double* stop = m_Coords[1].GetCoords(m_MeshType);
 
 	m_BoundBox_CoordSys = m_MeshType;
-	m_Dimension=0;
+	// counted aside and stored once: another thread may read the dimension meanwhile
+	int dim=0;
 	for (int i=0;i<3;++i)
 	{
 		dBoundBox[2*i]  = start[i];
 		dBoundBox[2*i+1]= stop[i];
 
 		if (start[i]!=stop[i])
-			++m_Dimension;
+			++dim;
 	}
+	m_Dimension=dim;
 	if (PreserveOrientation)
 		return true;
 	for (int i=0;i<3;++i)

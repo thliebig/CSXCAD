@@ -6,16 +6,19 @@
 # see. Add a new one to TESTS below, no further wiring needed.
 
 set(TESTS
+  test_boundbox_dimension
   test_csobject
   test_csrectgrid
   test_cstransform
 )
+
+find_package(Threads REQUIRED)
 
 foreach(test ${TESTS})
   add_executable(${test} ${test}.cpp)
   # the tests use the headers of the library they are built with, not the
   # installed ones, which may be older or missing entirely
   target_include_directories(${test} PRIVATE ${CSXCAD_SOURCE_DIR}/src)
-  target_link_libraries(${test} CSXCAD)
+  target_link_libraries(${test} CSXCAD Threads::Threads)
   add_test(NAME ${test} COMMAND ${test})
 endforeach()
