@@ -53,4 +53,6 @@ public:
 
 protected:
 	std::vector<ParameterCoord*> points;
+	//! The bounding box of the points, without touching the dimension: see GetBoundBox()
+	bool CurveBoundBox(double dBoundBox[6]);
 };

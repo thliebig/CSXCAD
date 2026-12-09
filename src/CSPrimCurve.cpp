@@ -106,6 +106,13 @@ void CSPrimCurve::ClearPoints()
 
 bool CSPrimCurve::GetBoundBox(double dBoundBox[6], bool /*PreserveOrientation*/)
 {
+	bool accurate = CurveBoundBox(dBoundBox);
+	m_Dimension = (points.size()<=1) ? 0 : 1;
+	return accurate;
+}
+
+bool CSPrimCurve::CurveBoundBox(double dBoundBox[6])
+{
 //	cerr << "CSPrimCurve::GetBoundBox: Warning: The bounding box for this object is not calculated properly... " << std::endl;
 	bool accurate=false;
 	m_BoundBox_CoordSys = CARTESIAN;
@@ -128,10 +135,6 @@ bool CSPrimCurve::GetBoundBox(double dBoundBox[6], bool /*PreserveOrientation*/)
 				dBoundBox[2*n+1]=points.at(i)->GetCoordValue(n,CARTESIAN);
 		}
 	}
-	if (points.size()<=1)
-		m_Dimension=0;
-	else
-		m_Dimension=1;
 	return accurate;
 }
 

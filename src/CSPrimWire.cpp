@@ -63,18 +63,18 @@ void CSPrimWire::SetWireRadius(const char* val)
 	wireRadius.SetValue(val);
 }
 
-bool CSPrimWire::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+bool CSPrimWire::GetBoundBox(double dBoundBox[6], bool /*PreserveOrientation*/)
 {
 	bool accurate;
-	accurate = CSPrimCurve::GetBoundBox(dBoundBox,PreserveOrientation);
+	accurate = CurveBoundBox(dBoundBox);
 	double rad = wireRadius.GetValue();
 	for (int n=0;n<3;++n)
 	{
 		dBoundBox[2*n]-=rad;
 		dBoundBox[2*n+1]+=rad;
 	}
-	if (rad>0)
-		m_Dimension+=2;
+	// stored once, not the dimension of the curve first: another thread may read it meanwhile
+	m_Dimension = ((points.size()<=1) ? 0 : 1) + ((rad>0) ? 2 : 0);
 	return accurate;
 }
 

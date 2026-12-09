@@ -90,6 +90,11 @@ there are unreleased changes. It becomes the next release entry.
   coordinates, is no longer left behind in its property.
 - Python: `CSPrimPolyhedronReader` also recognises `.STL` and `.PLY` files in
   upper case.
+- `GetDimension()` of a box, polygon, linear polygon, multi-box or wire
+  could read a wrong value while another thread called `GetBoundBox()` of
+  the same primitive, which counted it up in place. The primitive lookups call
+  `GetBoundBox()`, so this bit applications that look up primitives on
+  several threads.
 
 ### Build
 

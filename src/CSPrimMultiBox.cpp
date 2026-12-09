@@ -177,13 +177,15 @@ bool CSPrimMultiBox::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 			}
 		}
 	}
-	m_Dimension=0;
 	m_BoundBox_CoordSys = m_MeshType;
+	// counted aside and stored once: another thread may read the dimension meanwhile
+	int dim=0;
 	for (int n=0;n<3;++n)
 	{
 		if (dBoundBox[2*n]!=dBoundBox[2*n+1])
-			++m_Dimension;
+			++dim;
 	}
+	m_Dimension=dim;
 	return false;
 }
 
