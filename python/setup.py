@@ -232,8 +232,8 @@ setup(
   version=get_fallback_version(
       "pyproject.toml", "CSXCAD/__fallback_version__.py"
   ),
-  packages=["CSXCAD", ],
-  package_data={'CSXCAD': ['*.pxd', '*.pyi', 'py.typed']},
+  packages=["CSXCAD", "CSXCAD.Viewer"],
+  package_data={'CSXCAD': ['*.pxd', '*.pyi', 'py.typed'], 'CSXCAD.Viewer': ['icons/*']},
   # DO NOT add any new build-time dependency in setup_requires.
   # We should use pyproject.toml exclusively. The only item
   # "cython" is meant to activate auto-Cython feature in
@@ -247,6 +247,13 @@ setup(
     # BSD 3-Clause (https://github.com/numpy/numpy/blob/main/LICENSE.txt)
     'numpy',
   ],
+  extras_require={
+    # BSD 3-Clause (https://gitlab.kitware.com/vtk/vtk/-/blob/master/Copyright.txt)
+    # PSF-based Matplotlib License (https://matplotlib.org/stable/project/license.html)
+    'viewer': ['vtk', 'matplotlib'],
+    # LGPLv3 (https://pypi.org/project/PySide6/)
+    'gui': ['vtk', 'matplotlib', 'PySide6-Essentials'],
+  },
   ext_modules=extensions,
   **get_license()
 )

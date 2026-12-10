@@ -42,3 +42,9 @@ endforeach()
 
 # the .pxd files let other packages (openEMS) cimport CSXCAD
 install(FILES ${_py} ${_pxd} ${_pyi} ${CMAKE_CURRENT_SOURCE_DIR}/CSXCAD/py.typed DESTINATION CSXCAD)
+
+# the viewer, plain Python (its packages vtk and PySide6 are the extras
+# [viewer] and [gui] of pyproject.toml)
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/CSXCAD/Viewer DESTINATION CSXCAD
+        FILES_MATCHING PATTERN "*.py" PATTERN "icons/*"
+        PATTERN "__pycache__" EXCLUDE)

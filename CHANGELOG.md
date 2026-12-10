@@ -38,6 +38,39 @@ there are unreleased changes. It becomes the next release entry.
 - `ReadFromXML()` finds the `ContinuousStructure` element anywhere in the
   document, not only directly below the root, so files that embed a structure
   load directly.
+- **Python viewer `CSXCAD.Viewer`** (`pip install CSXCAD[viewer]`, needs
+  `vtk` and `matplotlib`): `Show(CSX, **view)` renders a structure on screen or off screen, and
+  the whole view is a dict of keyword arguments that a script can bake in;
+  `GetState(changed=True)` gives the keys that differ from the defaults.
+  Screenshots, a contact sheet of all sides (`RenderViews()`) and a
+  machine-readable summary (`Describe()`) work without a display. Views are
+  named directions turned by `azimuth` and `elevation` and fitted on all
+  that is shown (as cut by the section plane) or on a `focus`. Render
+  modes with feature edges, mesh-grid planes, outline and quality overlay,
+  section plane, highlight, isolate and picking; a scene tree with groups,
+  and `ViewItem`s for external content, with settings kept in the view
+  state, parts shown and hidden on their own (`GetParts()`), movable colour legends, values under the mouse and an animation
+  clock, exported as GIF, video or PNG frames; export to STL/PLY/VTP,
+  glTF/GLB and SVG/PDF. `Show()` on a viewer whose window is open already
+  shows in that window; without a display it warns and opens none, as
+  `plt.show()` does. `HaveViewer()` tells whether vtk and matplotlib are
+  there, for a script that also runs without them: `Viewer` and `Show`
+  import without them and say what to install when called.
+- **Figures in the viewer:** `Viewer.AddFigure()` shows matplotlib figures
+  next to the 3D view, in the GUI as tabs or side-by-side sub-windows
+  (`window_mode`), with a tree row per curve to show or hide (a selected
+  curve is drawn thicker, `HighlightCurves()`; mathtext labels such as
+  `$S_{11}$` named in plain text, `S₁₁`), and settings like an item: title,
+  axis labels, ranges, scales, grid, legend and each curve's label, colour
+  and line, edited in the GUI's Settings dock, set with `SetItemParameter()`
+  and kept in the view state (`items`). A figure tab in front hides the
+  toolbars and the grid dock of the 3D view and disables its actions. Figures are written as
+  images in the output mode, and with `SaveFigures()`.
+- `SaveFigures(data=True)` writes the values of each figure next to its
+  image, as JSON: the curves, horizontal and vertical lines and maps as
+  plotted, with the axis labels and scales; the output mode
+  (`CSXCAD_VIEWER_OUTPUT`) writes them too. `ViewFigure.GetData()` gives them
+  as a dict.
 
 ### Changed
 

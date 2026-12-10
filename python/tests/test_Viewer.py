@@ -1,0 +1,1346 @@
+import contextlib
+import io
+import json
+import math
+import os
+import shutil
+import tempfile
+import unittest
+
+import numpy as np
+
+from CSXCAD.CSXCAD import ContinuousStructure
+from CSXCAD import CSPrimitives
+
+try:
+    import vtk  # noqa: F401
+    HAS_VTK = True
+except ImportError:
+    HAS_VTK = False
+
+
+def _HasGL():
+    if not HAS_VTK:
+        return False
+    from CSXCAD.Viewer.Core import OffscreenBackend
+    try:
+        OffscreenBackend()
+        return True
+    except RuntimeError:
+        return False
+
+
+def _Volume(pd):
+    from vtkmodules.vtkFiltersCore import vtkMassProperties, vtkTriangleFilter
+    tri = vtkTriangleFilter()
+    tri.SetInputData(pd)
+    mp = vtkMassProperties()
+    mp.SetInputConnection(tri.GetOutputPort())
+    mp.Update()
+    return mp.GetVolume()
+
+
+def _Structure():
+    """ A small structure with a substrate, metal, port and a hidden dump. """
+    csx = ContinuousStructure()
+    grid = csx.GetGrid()
+    grid.SetDeltaUnit(1e-3)
+    grid.SetLines('x', np.linspace(-30, 30, 13))
+    grid.SetLines('y', np.linspace(-30, 30, 13))
+    grid.SetLines('z', [-5, 0, 0.5, 1, 1.5, 4, 10])
+    sub = csx.AddMaterial('substrate', epsilon=3.38)
+    sub.SetColor('#2e8b57', 120)
+    sub.AddBox([-25, -25, 0], [25, 25, 1.5])
+    patch = csx.AddMetal('patch')
+    patch.SetColor('#ff0000')
+    patch.AddBox([-10, -10, 1.5], [10, 10, 1.5])
+    patch.AddCylinder([0, 0, 0], [0, 0, 1.5], 1)
+    port = csx.AddExcitation('port', 0, [0, 0, 1])
+    port.AddBox([-5, 0, 0], [-5, 0, 1.5])
+    dump = csx.AddDump('Et')
+    dump.AddBox([-30, -30, 0.7], [30, 30, 0.7])
+    dump2 = csx.AddDump('Ht')
+    dump2.AddBox([-30, -30, 0.7], [30, 30, 0.7])
+    return csx
+
+
+def _Interactive(v, size):
+    """ Attach `v` to an offscreen window with an interactor, like a GUI
+    does; returns the interactor, to send it events. """
+    from vtkmodules.vtkRenderingUI import vtkGenericRenderWindowInteractor
+    from CSXCAD.Viewer.Core import NewOffscreenWindow
+    rw = NewOffscreenWindow()
+    iren = vtkGenericRenderWindowInteractor()
+    iren.SetRenderWindow(rw)
+    v.Attach(rw, iren, onscreen=True)
+    rw.SetSize(*size)
+    iren.Initialize()
+    return iren
+
+
+def _Figure():
+    """ S11 and S21 curves (and one without a label) next to a map with a
+    colour bar, and a suptitle. """
+    from matplotlib.figure import Figure
+    fig = Figure()
+    ax1, ax2 = fig.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1], label='S11')
+    ax1.plot([0, 1], [1, 0], label='S21')
+    ax1.plot([0, 1], [0.5, 0.5])          # no label: not a curve
+    ax2.set_title('SAR')
+    m = ax2.pcolormesh(np.ones((3, 4)))
+    fig.colorbar(m, ax=ax2)                # its axes are no curve
+    fig.suptitle('S-parameters')
+    return fig
+
+
+@unittest.skipUnless(HAS_VTK, 'vtk not available')
+class TestViewerGeometry(unittest.TestCase):
+
+    def setUp(self):
+        self.csx = ContinuousStructure()
+        self.m = self.csx.AddMetal('m')
+
+    def _pd(self, prim, **kw):
+        from CSXCAD.Viewer.Geometry import PrimitivePolyData
+        prim.Update()
+        return PrimitivePolyData(prim, arc_resolution=kw.pop('arc_resolution', 64), **kw)
+
+    def test_primitives_bounds_and_volume(self):
+        m = self.m
+        cases = [
+            (m.AddBox([0, 0, 0], [1, 2, 3]), 6),
+            (m.AddSphere([1, 1, 1], 2), 4 / 3 * math.pi * 8),
+            (m.AddSphericalShell([0, 0, 0], 2, 1), 4 / 3 * math.pi * (2.5 ** 3 - 1.5 ** 3)),
+            (m.AddCylinder([0, 0, 0], [1, 1, 1], 0.5), math.pi * 0.25 * math.sqrt(3)),
+            (m.AddCylindricalShell([0, 0, 0], [0, 0, 2], 1, 0.4), math.pi * (1.2 ** 2 - 0.8 ** 2) * 2),
+            (m.AddLinPoly([[0, 2, 2, 1, 1, 0], [0, 0, 1, 1, 2, 2]], 'z', 0, 3), 9),
+            (m.AddMultiBox(boxes=[([0, 0, 0], [1, 1, 1]), ([2, 2, 2], [3, 4, 5])]), 7),
+            (m.AddPolygon([[0, 2, 2, 1, 1, 0], [0, 0, 1, 1, 2, 2]], 'x', 1), None),
+            (m.AddCurve([[0, 1, 2], [0, 2, 0], [0, 3, 1]]), None),
+            (m.AddWire([[0, 1], [0, 2], [0, 3]], 0.1), None),
+            (m.AddPoint([1, 2, 3]), None),
+        ]
+        for prim, volume in cases:
+            pd = self._pd(prim)
+            name = prim.GetTypeName()
+            bb = np.asarray(prim.GetBoundBox()).T.ravel()
+            if prim.GetType() != CSPrimitives.PrimitiveType.WIRE:
+                np.testing.assert_allclose(pd.GetBounds(), bb, atol=2e-3 * np.ptp(bb), err_msg=name)
+            if volume is not None:
+                self.assertAlmostEqual(_Volume(pd) / volume, 1, delta=0.01, msg=name)
+
+    def test_closed_solids_point_outward(self):
+        # every face of a closed solid faces outward, as an STL export needs it:
+        # each edge passed once in each direction, and a positive signed volume
+        from vtkmodules.util.numpy_support import vtk_to_numpy
+        m = self.m
+        cbox = m.AddBox([0.5, 0.2, -1], [2, 2.5, 1])
+        cbox.SetCoordinateSystem(1)
+        cases = [
+            m.AddBox([0, 0, 0], [1, 2, 3]),
+            m.AddBox([1, 2, 3], [0, 0, 0]),
+            cbox,
+            m.AddSphere([1, 1, 1], 2),
+            m.AddSphericalShell([0, 0, 0], 2, 1),
+            m.AddCylinder([0, 0, 0], [1, 1, 1], 0.5),
+            m.AddCylindricalShell([0, 0, 0], [0, 0, 2], 1, 0.4),
+            m.AddLinPoly([[0, 2, 2, 1, 1, 0], [0, 0, 1, 1, 2, 2]], 'z', 0, 3),
+            m.AddLinPoly([[0, 0, 1, 1, 2, 2], [0, 2, 2, 1, 1, 0]], 'z', 0, 3),      # clockwise
+            m.AddLinPoly([[0, 50, 50, 0], [10, 27, -27, -10]], 'y', -1, 2),        # the horn's walls
+            m.AddLinPoly([[0, 2, 2, 0], [0, 0, 1, 1]], 'x', 0, -2),                # extruded backwards
+            m.AddRotPoly([[1, 2, 2, 1.5], [0.2, 0, 1, 1.4]], 'x', 0, 'z', [0, math.pi / 2]),
+            m.AddRotPoly([[1, 1.5, 2, 2], [0.2, 1.4, 1, 0]], 'z', 0, 'y', [0, 2 * math.pi]),
+            m.AddMultiBox(boxes=[([0, 0, 0], [1, 1, 1]), ([2, 2, 2], [3, 4, 5])]),
+        ]
+        for prim in cases:
+            with self.subTest(prim.GetTypeName()):
+                pd = self._pd(prim)
+                pts = vtk_to_numpy(pd.GetPoints().GetData())
+                conn = vtk_to_numpy(pd.GetPolys().GetConnectivityArray())
+                off = vtk_to_numpy(pd.GetPolys().GetOffsetsArray())
+                key = {}
+                ids = [key.setdefault(tuple(np.round(p, 9)), len(key)) for p in pts]
+                passes, vol = {}, 0
+                for n in range(len(off) - 1):
+                    f = conn[off[n]:off[n + 1]]
+                    for i in range(1, len(f) - 1):
+                        vol += np.dot(pts[f[0]], np.cross(pts[f[i]], pts[f[i + 1]])) / 6
+                    f = [ids[i] for i in f]
+                    for a, b in zip(f, f[1:] + f[:1]):
+                        if a != b:
+                            e = (min(a, b), max(a, b))
+                            passes[e] = passes.get(e, 0) + (1 if a < b else -1)
+                self.assertEqual(sum(v != 0 for v in passes.values()), 0)
+                self.assertGreater(vol, 0)
+
+    def test_transform_and_cylindrical_box(self):
+        box = self.m.AddBox([0, 0, 0], [1, 1, 1])
+        box.AddTransform('Translate', [5, 0, 0])
+        box.AddTransform('Scale', 2)
+        pd = self._pd(box)
+        np.testing.assert_allclose(pd.GetBounds(), (10, 12, 0, 2, 0, 2))
+        self.assertAlmostEqual(_Volume(pd), 8)
+
+        cbox = self.m.AddBox([0.5, 0.2, -1], [2, 2.5, 1])
+        cbox.SetCoordinateSystem(1)
+        pd = self._pd(cbox, arc_step_deg=1)
+        self.assertAlmostEqual(_Volume(pd) / (0.5 * (4 - 0.25) * 2.3 * 2), 1, delta=1e-3)
+
+    def test_rotpoly_matches_isinside(self):
+        from vtkmodules.vtkFiltersModeling import vtkSelectEnclosedPoints
+        from CSXCAD.Viewer.Geometry import PolyDataFromArrays
+        rng = np.random.RandomState(1)
+        # [2.0, 0.3]: start above stop, the long way round as CSXCAD does
+        for nd, ax, ang in (('x', 'z', [0, math.pi / 2]), ('z', 'y', [0, 2 * math.pi]), ('z', 'x', [0.5, 2.5]),
+                            ('z', 'x', [2.0, 0.3])):
+            rp = self.m.AddRotPoly([[1, 2, 2, 1.5], [0.2, 0, 1, 1.4]], nd, 0, ax, ang)
+            pd = self._pd(rp, arc_resolution=128)
+            b = np.array(pd.GetBounds()).reshape(3, 2)
+            P = b[:, 0] + (b[:, 1] - b[:, 0]) * rng.random_sample((2000, 3))
+            sel = vtkSelectEnclosedPoints()
+            sel.SetInputData(PolyDataFromArrays(P))
+            sel.SetSurfaceData(pd)
+            sel.Update()
+            vtk_in = np.array([sel.IsInside(i) for i in range(len(P))], bool)
+            csx_in = np.array([rp.IsInside(p) for p in P], bool)
+            self.assertLess(np.mean(vtk_in != csx_in), 0.005, msg=(nd, ax, ang))
+            self.assertGreater(csx_in.mean(), 0.1)
+
+    def test_update_sees_inner_changes(self):
+        # a change that keeps the bounding box is rebuilt by Update()
+        from CSXCAD.Viewer import Viewer
+        csx = ContinuousStructure()
+        csx.GetGrid().SetLines('x', [-3, 3])
+        m = csx.AddMetal('m')
+        poly = m.AddLinPoly([[0, 10, 5, 10, 0], [0, 0, 5, 10, 10]], 'z', 0, 1)
+        r = csx.AddMetal('r').AddRotPoly([[1, 2, 2], [0, 0, 1]], 'y', 0, 'z', [0, 3])
+        v = Viewer(csx, offscreen=True)
+        entries = {e.name: e for e in v._scene.entries}
+        sig = {n: e.signature for n, e in entries.items()}
+        poly.SetCoords([0, 10, 2, 10, 0], [0, 0, 5, 10, 10])   # an inner vertex
+        r.SetAngle(0, 2)
+        v.Update()
+        entries = {e.name: e for e in v._scene.entries}
+        self.assertNotEqual(entries['m'].signature, sig['m'])
+        self.assertNotEqual(entries['r'].signature, sig['r'])
+
+    def test_cylindrical_grid_lines(self):
+        # the nearest alpha line the short way round, also beyond +-pi; the
+        # cell sizes of alpha as arc lengths next to those of r and z
+        from CSXCAD.Viewer import Viewer
+        csx = ContinuousStructure(CoordSystem=1)
+        grid = csx.GetGrid()
+        grid.SetLines('r', [0, 5, 10])
+        grid.SetLines('a', np.deg2rad(np.arange(0, 331, 30)))
+        grid.SetLines('z', [0, 1, 2])
+        v = Viewer(csx, offscreen=True)
+        a = np.deg2rad(320)
+        near = v.GetNearestGridLines([5 * np.cos(a), 5 * np.sin(a), 0])
+        self.assertAlmostEqual(np.rad2deg(near['a'][1]), 330)
+        a = np.deg2rad(-20)   # -20 deg is 340 deg: 330 is nearer than 0
+        near = v.GetNearestGridLines([5 * np.cos(a), 5 * np.sin(a), 0])
+        self.assertAlmostEqual(np.rad2deg(near['a'][1]), 330)
+        gl = v._scene.grid_layer
+        self.assertAlmostEqual(gl.LineQuality(1, 1)[1], 10 * np.deg2rad(30))
+        self.assertEqual(gl.LineQuality(0, 1)[1], 5)
+
+    def test_rotpoly_elevation_reported(self):
+        # CSXCAD fills nothing for a profile off the axis plane: not drawn either
+        from CSXCAD.Viewer.Geometry import PropertyPolyData
+        self.m.AddRotPoly([[1, 2, 2], [0, 0, 1]], 'y', 0.5, 'z', [0, 3])
+        _, report = PropertyPolyData(self.m)
+        self.assertEqual([r['reason'] for r in report], ['elevation 0.5 is not 0: CSXCAD fills nothing'])
+
+    def test_primitive_id_and_report(self):
+        from vtkmodules.util.numpy_support import vtk_to_numpy
+        from CSXCAD.Viewer.Geometry import PropertyPolyData
+        prims = [self.m.AddBox([0, 0, 0], [1, 1, 1]), self.m.AddSphere([5, 0, 0], 1),
+                 self.m.AddCylinder([0, 0, 0], [0, 0, 0], 1)]
+        pd, report = PropertyPolyData(self.m)
+        ids = vtk_to_numpy(pd.GetCellData().GetArray('primitive_id'))
+        self.assertEqual(set(ids), {prims[0].GetID(), prims[1].GetID()})
+        # the cells of the sphere are around its centre
+        from CSXCAD.Viewer.Scene import ExtractCells
+        sphere = ExtractCells(pd, np.nonzero(ids == prims[1].GetID())[0])
+        np.testing.assert_allclose(sphere.GetBounds(), (4, 6, -1, 1, -1, 1), atol=1e-6)
+        self.assertEqual(report, [dict(prop='m', primitive=2, primitive_id=prims[2].GetID(), type='Cylinder',
+                                       reason='zero length')])
+
+
+@unittest.skipUnless(HAS_VTK, 'vtk not available')
+class TestViewerState(unittest.TestCase):
+
+    def test_state_roundtrip(self):
+        from CSXCAD.Viewer import Viewer
+        csx = _Structure()
+        v = Viewer(csx, size=(640, 480), render_mode='solid+edges', transparency=0.5,
+                   grid=dict(planes={'z': dict(position=1.4)}, outline=True), clip=dict(normal='x', position=1),
+                   highlight=['patch'], visible={'results/fields': False})
+        v.SetView('+y')
+        st = v.GetState()
+        self.assertEqual(st['grid']['planes']['z']['index'], 4)
+        v2 = Viewer(csx, **json.loads(json.dumps(st)))
+        self.assertEqual(v2.GetState(), st)
+        # visibility of items that are added later
+        item = v2.AddItem('arrow', None, group='results/fields')
+        self.assertFalse(item.GetVisible())
+        with self.assertRaises(ValueError):
+            Viewer(csx, colour='red')
+        with self.assertRaises(ValueError):
+            v.SetState(grid=dict(plane={}))
+        # True/False only shows or hides the grid, keeping the rest of it
+        v3 = Viewer(csx, grid=False)
+        self.assertFalse(v3.GetState()['grid']['visible'])
+        self.assertIn('grid=False,', v3.GetStateAsPython())
+        v3.SetGrid(True)
+        self.assertTrue(v3.GetState()['grid']['visible'])
+        v.SetState(grid=False)
+        self.assertEqual(v.GetState()['grid'], dict(st['grid'], visible=False))
+        # only what differs from the defaults, the camera always; a new
+        # viewer given it shows the same
+        changed = Viewer(csx, grid=False).GetState(changed=True)
+        self.assertEqual(set(changed), {'grid', 'camera'})
+        self.assertIs(changed['grid'], False)
+        changed = v.GetState(changed=True)
+        self.assertEqual(changed['transparency'], 0.5)
+        self.assertNotIn('version', changed)
+        self.assertNotIn('background', changed)
+        v4 = Viewer(csx, **changed)
+        self.assertEqual(v4.GetState(changed=True), changed)
+        np.testing.assert_allclose(v4.GetState()['camera']['position'], v.GetState()['camera']['position'])
+
+    def test_camera_steps(self):
+        # view, azimuth, elevation and focus as view state keys: applied in
+        # that order, kept as the camera
+        from CSXCAD.Viewer import Viewer
+
+        def direction(v):
+            c = v.GetCamera()
+            d = np.subtract(c['position'], c['focal_point'])
+            return d / np.linalg.norm(d)
+        # iso looks from (1, 1, 1): 45 degree around, 35.26 degree up; the
+        # turn is about the vertical (z up), the tilt raises the camera
+        d = direction(Viewer(_Structure(), view='iso', azimuth=30))
+        self.assertAlmostEqual(abs(np.degrees(np.arctan2(d[1], d[0])) - 45), 30, places=6)
+        self.assertAlmostEqual(np.degrees(np.arcsin(d[2])), np.degrees(np.arcsin(1 / np.sqrt(3))), places=6)
+        v = Viewer(_Structure(), view='iso', azimuth=30, elevation=20)
+        self.assertAlmostEqual(np.degrees(np.arcsin(direction(v)[2])), 35.264 + 20, places=2)
+        st = v.GetState()
+        self.assertEqual((st['view'], st['azimuth'], st['elevation'], st['focus']), (None, None, None, None))
+        self.assertEqual(Viewer(_Structure(), **st).GetCamera(), v.GetCamera())
+        # the Python snippet leaves the defaults out (size, the view angle
+        # and, in perspective, the parallel scale), yet gives the same view
+        snippet = v.GetStateAsPython()
+        for default in ('size=', 'view_angle', 'parallel_scale', 'parallel_projection'):
+            self.assertNotIn(default, snippet)
+        ns = {}
+        exec(snippet, ns)
+        np.testing.assert_allclose(np.concatenate([Viewer(_Structure(), **ns['view']).GetCamera()[k]
+                                                   for k in ('position', 'focal_point', 'view_up')]),
+                                   np.concatenate([v.GetCamera()[k] for k in ('position', 'focal_point', 'view_up')]),
+                                   rtol=1e-5)
+        v.SetParallelProjection(True)
+        self.assertIn("'parallel_projection': True", v.GetStateAsPython())
+        # focus: on the patch's via (its primitive 1, a JSON list), seen from +z
+        whole = Viewer(_Structure(), view='+z').GetCamera()
+        cam = Viewer(_Structure(), view='+z', focus=['patch', 1]).GetCamera()
+        np.testing.assert_allclose(cam['focal_point'][:2], (0, 0), atol=1e-6)
+        self.assertLess(cam['position'][2], whole['position'][2])
+        # a framed view needs its picture fitted: in view of all, not cut by the window
+        v = Viewer(_Structure(), view='iso', elevation=40)
+        self.assertTrue(v._auto_fit)
+        # a small target keeps a tenth of the structure (50) around it
+        v = Viewer(_Structure(), view='+z', focus='port')
+        c = v.GetCamera()
+        half = np.linalg.norm(np.subtract(c['position'], c['focal_point'])) * np.tan(np.radians(c['view_angle']) / 2)
+        self.assertGreater(half, 2.5)
+        with self.assertRaisesRegex(KeyError, 'patch" has no primitive 2; it has 2 \\(index 0..1\\)'):
+            Viewer(_Structure(), focus=['patch', 2])
+
+    def test_fit_with_clip(self):
+        # the fit frames what the section plane leaves: x <= 0
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), view='+z', clip=dict(normal='x', position=0))
+        self.assertAlmostEqual(v.GetCamera()['focal_point'][0], -12.5, delta=0.1)
+        v.SetClip(None)
+        v.Fit()
+        self.assertAlmostEqual(v.GetCamera()['focal_point'][0], 0, delta=0.1)
+
+    def test_highlight_checks(self):
+        # a primitive by its number in the property, as a JSON list too, the
+        # same in every session (primitive IDs are not); a wrong one says
+        # which exist
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), highlight=['patch', 1])
+        self.assertEqual(v.GetHighlight(), [dict(prop='patch', primitive=1)])
+        np.testing.assert_allclose(v._scene.highlight_actor.GetBounds()[:4], (-1, 1, -1, 1), atol=0.05)   # the via
+        st = v.GetState()
+        _Structure()   # more primitives in this process: other IDs
+        self.assertEqual(Viewer(_Structure(), **st).GetHighlight(), [dict(prop='patch', primitive=1)])
+        with self.assertRaisesRegex(KeyError, 'patch" has no primitive 2; it has 2 \\(index 0..1\\)'):
+            v.Highlight(['patch', 2])
+        with self.assertRaisesRegex(KeyError, 'the properties: substrate, patch, port, Et, Ht'):
+            v.Highlight('nothing')
+
+    def test_highlight_after_structure_change(self):
+        # another structure (File > Open, Reload) or a removed property ends a
+        # highlight and an isolation of the properties that are gone
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), highlight='patch', isolate=['patch', 'substrate'])
+        other = _Structure()
+        other.RemoveProperty(other.GetPropertiesByName('patch')[0])
+        v.SetCSX(other)
+        self.assertIsNone(v.GetHighlight())
+        self.assertEqual(v.GetIsolate(), ['substrate'])
+        v.SetBackground('black')   # every setter worked no more
+        v2 = Viewer(other, **json.loads(json.dumps(v.GetState())))
+        self.assertEqual(v2.GetIsolate(), ['substrate'])
+
+    def test_write_through_and_groups(self):
+        from CSXCAD.Viewer import Viewer
+        csx = _Structure()
+        v = Viewer(csx)
+        v.SetPropertyColor('patch', fill='#00ff00', opacity=0.5)
+        self.assertEqual(csx.GetPropertiesByName('patch')[0].GetFillColor(), (0, 255, 0, 128))
+        v.SetPropertyRenderMode('substrate', 'edges')
+        self.assertEqual(csx.GetPropertiesByName('substrate')[0].GetRenderMode(), 'edges')
+        # edges alone carry the fill colour, next to faces the EdgeColor
+        v.SetPropertyColor('substrate', edge='black')
+        edges = lambda name: tuple(v._scene.Entry(name).edge_actor.GetProperty().GetColor())
+        self.assertEqual(edges('substrate'), tuple(c / 255 for c in (0x2e, 0x8b, 0x57)))
+        v.SetPropertyRenderMode('substrate', 'solid+edges')
+        self.assertEqual(edges('substrate'), (0, 0, 0))
+        v.SetPropertyRenderMode('substrate', 'edges')
+        v.SetVisible('properties/dumps', True)
+        self.assertTrue(all(p.GetVisibility() for p in csx.GetPropertiesByName('Et') + csx.GetPropertiesByName('Ht')))
+        self.assertTrue(v.GetVisible('properties'))
+        v.SetVisible('properties/dumps', False)
+        self.assertFalse(csx.GetPropertiesByName('Et')[0].GetVisibility())
+        self.assertIsNone(v.GetVisible('properties'))
+        snippet = v.GetStateAsPython()
+        self.assertIn("SetRenderMode('edges')", snippet)
+        self.assertIn("SetFillColor('#00ff00', 128)", snippet)
+        self.assertNotIn("('patch')[0].SetEdgeColor", snippet)
+
+    def test_all_actions(self):
+        # every toolbar button and key binding runs, and toggles toggle
+        from CSXCAD.Viewer import Viewer, Actions
+        v = Viewer(_Structure())
+        v.AddItem('anim', None).AddAnimation(3, lambda step: None)
+        cwd = os.getcwd()
+        tmp = tempfile.mkdtemp()
+        try:
+            os.chdir(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                for a in Actions.ACTIONS:
+                    if (a.name == 'screenshot' and not _HasGL()) or (a.enabled and not a.enabled(v)):
+                        continue
+                    before = a.get(v) if a.checkable else None
+                    a.Trigger(v)
+                    # (without an event loop, play stops after one frame)
+                    if a.checkable and not a.radio and a.name != 'play':
+                        self.assertNotEqual(a.get(v), before, a.name)
+                    if a.radio:
+                        self.assertTrue(a.get(v), a.name)
+        finally:
+            os.chdir(cwd)
+            shutil.rmtree(tmp)
+
+    def test_added_actions(self):
+        # an application's actions get key bindings and may replace built-in ones
+        from CSXCAD.Viewer import Viewer, Actions
+        v = Viewer(_Structure())
+        calls = []
+        v.AddAction(Actions.Action('run', 'Run simulation', lambda v: calls.append('run'), shortcut='K',
+                                   group='Simulation'), toolbar='Simulation')
+        v.AddAction(Actions.Action('fit', 'Own fit', lambda v: calls.append('fit'), shortcut='R'))
+        self.assertTrue(Actions.HandleKey(v, 'k'))
+        self.assertTrue(Actions.HandleKey(v, 'r'))
+        self.assertEqual(calls, ['run', 'fit'])
+        self.assertEqual(len(v.GetActions()), len(Actions.ACTIONS) + 1)
+        self.assertEqual(v.GetActionToolbar('run'), 'Simulation')
+        self.assertIn('Run simulation', Actions.HelpText(v))
+
+    def test_property_visible(self):
+        # by name, written to the property, like ticking its tree row
+        from CSXCAD.Viewer import Viewer
+        csx = _Structure()
+        v = Viewer(csx, isolate='patch')
+        v.SetPropertyVisible('Et', True)
+        self.assertTrue(csx.GetPropertiesByName('Et')[0].GetVisibility())
+        self.assertEqual(v.GetIsolate(), ['patch', 'Et'])
+        v.SetPropertyVisible('patch', False)
+        self.assertFalse(csx.GetPropertiesByName('patch')[0].GetVisibility())
+        self.assertFalse(v.GetVisible('properties/materials/patch'))
+        with self.assertRaises(KeyError):
+            v.SetPropertyVisible('nothing', True)
+
+    def test_remove_group(self):
+        from CSXCAD.Viewer import Viewer, ViewItem
+        v = Viewer(_Structure())
+        removed = []
+
+        class Item(ViewItem):
+            def OnRemoved(self):
+                removed.append(self.GetName())
+
+        a = v.AddItem(Item('a'), group='results/fields')
+        b = v.AddItem(Item('b'), group='results/fields/deep')
+        c = v.AddItem(Item('c'), group='results/other')
+        v.RemoveGroup('results/fields')
+        self.assertEqual(sorted(removed), ['a', 'b'])
+        self.assertEqual((a.GetViewer(), b.GetViewer()), (None, None))
+        self.assertEqual(list(v.GetItems()), ['results/other/c'])
+        self.assertFalse(any(p.startswith('results/fields') for p in v._scene.tree.nodes))
+        self.assertIs(c.GetViewer(), v)
+        for path in ('properties', 'properties/materials', 'items', 'results/other/c', 'grid'):
+            with self.assertRaises(ValueError, msg=path):
+                v.RemoveGroup(path)
+
+    def test_show_while_isolated(self):
+        # ticking a property in the tree while others are isolated shows it
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), isolate='patch')
+        sub = v._scene.Entry('substrate').path
+        self.assertFalse(v.GetVisible(sub))
+        v.SetVisible(sub, True)
+        self.assertTrue(v.GetVisible(sub))
+        self.assertEqual(v.GetIsolate(), ['patch', 'substrate'])
+        v.SetVisible(sub, False)
+        self.assertFalse(v.GetVisible(sub))
+
+    def test_item_settings(self):
+        # item settings travel in the view state, also to items added later
+        from CSXCAD.Viewer import Viewer, ViewItem
+        from vtkmodules.vtkRenderingCore import vtkActor
+
+        class Item(ViewItem):
+            def __init__(self, name):
+                super().__init__(name, vtkActor())
+                self.planes, self.scale = [[0, 1.0]], 1.0
+
+            def GetParameters(self):
+                return [dict(name='planes', type='str', value=self.planes, form=False),
+                        dict(name='pos', type='slider', value=self.planes[0][1], values=[0, 1, 2], state=False),
+                        dict(name='scale', type='float', value=self.scale, default=1.0)]
+
+            def SetParameter(self, name, value):
+                if name == 'pos':
+                    self.planes = [[0, value]]
+                elif name in ('planes', 'scale'):
+                    setattr(self, name, value)
+                else:
+                    super().SetParameter(name, value)
+
+        v = Viewer(_Structure(), items={'results/a': dict(scale=2.0, opacity=0.5)})
+        a = v.AddItem(Item('a'), group='results')
+        self.assertEqual((a.scale, a.GetOpacity()), (2.0, 0.5))
+        self.assertEqual(a.GetProps()[0].GetProperty().GetOpacity(), 0.5)
+        v.SetItemParameter('results/a', 'pos', 1.7)   # snapped
+        self.assertEqual(v.GetState()['items'], {'results/a': dict(planes=[[0, 2.0]], scale=2.0, opacity=0.5)})
+        a.scale = 1.0
+        self.assertIn("items={'results/a': {'planes': ((0, 2.0),), 'opacity': 0.5}}", v.GetStateAsPython())
+        with self.assertWarns(UserWarning):
+            v.SetState(items={'results/a': dict(colour=1)})
+        # the summary lists the settings the view state takes (not the form-only pos)
+        settings = v.Describe()['items']['results/a']['settings']
+        self.assertEqual(list(settings), ['planes', 'scale', 'opacity'])
+        self.assertEqual(settings['scale'], dict(value=1.0, type='float', default=1.0))
+        self.assertEqual(v.AddItem(Item('a'), group='results').GetPath(), 'results/a (2)')
+
+    def test_property_visibility_in_state(self):
+        # hiding a property through `visible` changes the structure; the
+        # state records it, so that the view file gives the same picture
+        from CSXCAD.Viewer import Viewer
+        fn = os.path.join(tempfile.mkdtemp(), 'm.xml')
+        try:
+            _Structure().Write2XML(fn)
+            v = Viewer(fn, offscreen=True)
+            path = next(n.path for n in v._scene.tree.nodes.values()
+                        if n.kind == 'property' and n.path.endswith('/substrate'))
+            self.assertNotIn(path, v.GetState()['visible'])
+            v.SetState(visible={path: False})
+            st = v.GetState()
+            self.assertIs(st['visible'][path], False)
+            self.assertIs(v.GetState(changed=True)['visible'][path], False)
+            w = Viewer(fn, offscreen=True)
+            w.SetState(st)
+            self.assertFalse(w.CSX.GetPropertiesByName('substrate')[0].GetVisibility())
+            v.SetVisible(path, True)
+            self.assertNotIn(path, v.GetState()['visible'])
+        finally:
+            shutil.rmtree(os.path.dirname(fn))
+
+    def test_pending_visible_used_once(self):
+        # a view state's visibility for an item not there yet applies when it
+        # is added; added again later, its own visibility counts
+        from CSXCAD.Viewer import Viewer, ViewItem
+        v = Viewer(_Structure(), offscreen=True, visible={'results/a': False, 'results/b': True})
+        a = v.AddItem(ViewItem('a'), group='results')
+        self.assertFalse(a.GetVisible())
+        v.RemoveItem(a)
+        a = v.AddItem(ViewItem('a'), group='results')
+        self.assertTrue(a.GetVisible())
+        # Copy view as Python: only what differs from how things were added
+        b = v.AddItem(ViewItem('b'), group='results', visible=False)
+        c = v.AddItem(ViewItem('c'), group='results', visible=False)
+        self.assertTrue(b.GetVisible())
+        self.assertEqual(v.GetState(changed=True)['visible'], {'results/b': True})
+        self.assertNotIn('visible', Viewer(_Structure(), offscreen=True).GetState(changed=True))
+        del c
+
+    def test_focus_primitive_list(self):
+        # [name, number] as in Highlight and the view state
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        v.Focus(['patch', 1])
+        cam = v.GetCamera()
+        v.Focus(('patch', 1))
+        for key in ('position', 'focal_point'):
+            np.testing.assert_allclose(v.GetCamera()[key], cam[key])
+
+    def test_non_finite_values(self):
+        # NaN and inf are no JSON and no Python literal: null in the state
+        from CSXCAD.Viewer.ViewState import ToJSON
+        self.assertEqual(ToJSON({'r': (float('nan'), float('inf')), 'v': np.float64(-np.inf), 'x': 1.5}),
+                         {'r': [None, None], 'v': None, 'x': 1.5})
+
+    def test_failing_item_hook(self):
+        # an item whose GetParameters/GetPartVisible fails (e.g. no data yet)
+        # warns; the view state, the summary and pending settings still work
+        from CSXCAD.Viewer import Viewer, ViewItem
+        from vtkmodules.vtkRenderingCore import vtkActor
+
+        class Broken(ViewItem):
+            def GetParameters(self):
+                raise RuntimeError('no data yet')
+
+            def GetParts(self):
+                return [('p1', 'part 1')]
+
+            def GetPartVisible(self, part):
+                raise RuntimeError('no data yet')
+
+        v = Viewer(_Structure(), offscreen=True, items={'results/b': dict(opacity=0.5)})
+        with self.assertWarnsRegex(UserWarning, 'no data yet'):
+            b = v.AddItem(Broken('b', vtkActor()), group='results')
+        self.assertEqual(b.GetOpacity(), 0.5)
+        with self.assertWarnsRegex(UserWarning, 'no data yet'):
+            st = v.GetState()
+        self.assertEqual(st['items']['results/b'], dict(opacity=0.5))
+        with self.assertWarnsRegex(UserWarning, 'no data yet'):
+            v.GetStateAsPython()
+            v.Describe()
+
+    def test_structure_bounds(self):
+        # the shown properties only: neither hidden dumps nor items count
+        from CSXCAD.Viewer import Viewer, ViewItem
+        from vtkmodules.vtkFiltersSources import vtkSphereSource
+        from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
+        v = Viewer(_Structure())
+        src = vtkSphereSource()
+        src.SetRadius(100)
+        m = vtkPolyDataMapper()
+        m.SetInputConnection(src.GetOutputPort())
+        a = vtkActor()
+        a.SetMapper(m)
+        v.AddItem(ViewItem('ball', a, include_in_bounds=True))
+        self.assertEqual(v.GetStructureBounds(), (-25, 25, -25, 25, 0, 1.5))   # the substrate
+        v.Isolate('patch')
+        self.assertEqual(v.GetStructureBounds(), (-10, 10, -10, 10, 0, 1.5))   # patch and its via
+        v.Isolate(None)
+        v.SetVisible('properties', False)   # none shown: all of them, the dumps too
+        self.assertEqual(v.GetStructureBounds(), (-30, 30, -30, 30, 0, 1.5))
+
+    def test_item_parts(self):
+        # parts of an item are tree rows of their own, shown and hidden on
+        # their own, also through the view state of a later viewer
+        from CSXCAD.Viewer import Viewer, ViewItem
+
+        class Cuts(ViewItem):
+            def __init__(self, name, n):
+                super().__init__(name)
+                self.n, self.hidden = n, set()
+
+            def GetParts(self):
+                return [('cut {}'.format(i), 'cut {}: z = {}'.format(i, 2 * i)) for i in range(self.n)]
+
+            def SetPartVisible(self, part, val):
+                (self.hidden.discard if val else self.hidden.add)(part)
+
+            def GetPartVisible(self, part):
+                return part not in self.hidden
+
+            def GetParameters(self):
+                return [dict(name='n', type='int', value=self.n)]
+
+            def SetParameter(self, name, value):
+                self.n = int(value)
+
+        v = Viewer(_Structure())
+        cuts = v.AddItem(Cuts('cuts', 2), group='results')
+        rows = [(r['kind'], r['path'], r['label']) for r in v.GetTree('results/cuts')['children']]
+        self.assertEqual(rows, [('part', 'results/cuts/cut 0', 'cut 0: z = 0'),
+                                ('part', 'results/cuts/cut 1', 'cut 1: z = 2')])
+        v.SetVisible('results/cuts/cut 1', False)
+        self.assertEqual(cuts.hidden, {'cut 1'})
+        self.assertEqual((v.GetVisible('results/cuts/cut 1'), v.GetVisible('results/cuts')), (False, True))
+        v.SetVisible('results', False)   # the item, not its parts
+        v.SetVisible('results', True)
+        self.assertEqual(cuts.hidden, {'cut 1'})
+        visible = v.GetState()['visible']
+        self.assertEqual((visible['results/cuts/cut 0'], visible['results/cuts/cut 1']), (True, False))
+        v.SetItemParameter(cuts, 'n', 1)   # the rows follow the parts
+        self.assertEqual([r['path'] for r in v.GetTree('results/cuts')['children']], ['results/cuts/cut 0'])
+        cuts.n = 3
+        cuts.PartsChanged()                # changed other than through a setting
+        self.assertEqual(len(v.GetTree('results/cuts')['children']), 3)
+        v.RemoveItem(cuts)
+        self.assertFalse(any(p.startswith('results/cuts') for p in v._scene.tree.nodes))
+
+        v2 = Viewer(_Structure(), visible=visible)   # before the item exists
+        cuts2 = v2.AddItem(Cuts('cuts', 2), group='results')
+        self.assertEqual(cuts2.hidden, {'cut 1'})
+        self.assertEqual(v2.GetState()['visible'], visible)
+        # the defaults of an item name what it has
+        with self.assertRaisesRegex(KeyError, 'has no setting "m"; the settings: n, opacity'):
+            ViewItem.SetParameter(cuts2, 'm', 1)
+        with self.assertRaisesRegex(KeyError, 'has no part "cut 9"; the parts: cut 0, cut 1'):
+            ViewItem.SetPartVisible(cuts2, 'cut 9', True)
+
+    def test_describe_failing_item(self):
+        # a failing item hook does not break the summary (nor the output mode)
+        from CSXCAD.Viewer import Viewer, ViewItem
+
+        class Broken(ViewItem):
+            def GetInfo(self):
+                raise RuntimeError('no data')
+
+        v = Viewer(_Structure())
+        v.AddItem(Broken('broken'))
+        with self.assertWarns(UserWarning):
+            d = v.Describe()
+        self.assertEqual(d['items']['items/broken']['info'], None)
+
+    def test_animation_clock(self):
+        from CSXCAD.Viewer import Viewer, ViewItem
+
+        class Item(ViewItem):
+            def __init__(self, name):
+                super().__init__(name)
+                self.log = []
+
+            def OnPrepareAnimationStep(self, step):
+                self.log.append(('prepare', step))
+
+            def OnAnimationStep(self, step):
+                self.log.append(('step', step))
+
+        v = Viewer(_Structure())
+        a3 = v.AddItem(Item('a3'))
+        a6 = v.AddItem(Item('a6'), group='results')
+        v.AddAnimation(a3, 3)
+        anim6 = a6.AddAnimation(6)
+        v.Play()   # without an event loop: prepares, then shows tick 0
+        self.assertEqual(a3.log, [('prepare', 0), ('prepare', 1), ('prepare', 2), ('step', 0)])
+        self.assertEqual(a6.log[-1], ('step', 0))
+        for _ in range(7):
+            v.StepAnimation(1)
+        steps = lambda it: [s for kind, s in it.log if kind == 'step']
+        self.assertEqual(steps(a3), [0, 1, 2, 0])
+        self.assertEqual(steps(a6), [0, 1, 2, 3, 4, 5, 0, 1])
+        v2 = Viewer(_Structure(), animation=v.GetAnimation())
+        b6 = v2.AddItem(Item('a6'))
+        b6.AddAnimation(6)
+        self.assertEqual(v2.GetAnimation()['step'], 1)
+        # the longest animation removed: the clock wraps to the remaining ones
+        v.SetAnimation(dict(step=5))
+        anim6.Remove()
+        self.assertEqual(v.GetAnimation()['step'], 5 % 3)
+
+
+@unittest.skipUnless(_HasGL(), 'no offscreen OpenGL')
+class TestViewerOutput(unittest.TestCase):
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+        os.environ.pop('CSXCAD_VIEWER_OUTPUT', None)
+
+    def test_screenshot(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True, size=(200, 150))
+        img = v.Screenshot()
+        self.assertEqual(img.shape, (150, 200, 3))
+        self.assertGreater(len(np.unique(img.reshape(-1, 3), axis=0)), 10)
+        v.SetMode2D(True)
+        img = v.Screenshot(size=(100, 80), scale=2, transparent_background=True)
+        self.assertEqual(img.shape, (160, 200, 4))
+        self.assertEqual(img[0, 0, 3], 0)
+
+    def test_render_false(self):
+        # render=False renders nothing, a Batch() renders once at its end
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), size=(200, 150))
+        _Interactive(v, (200, 150))
+        renders = []
+        v.GetRenderer().AddObserver('StartEvent', lambda o, e: renders.append(1))
+        v.SetVisible('properties/dumps', True, render=False)
+        v.SetVisible('grid', False, render=False)
+        v.SetState(render_mode='edges', grid=dict(outline=True), render=False)
+        v.SetRenderMode('solid', render=False)
+        self.assertEqual(renders, [])
+        with v.Batch():
+            v.SetVisible('grid', True)
+            v.SetState(render_mode='edges')
+        self.assertEqual(len(renders), 1)
+        with v.Batch():
+            with v.Batch(render=False):   # an inner one leaves it to the outer one
+                v.SetVisible('grid', False)
+            self.assertEqual(len(renders), 1)
+        self.assertEqual(len(renders), 2)
+
+    def test_drag_legend(self):
+        from vtkmodules.vtkRenderingAnnotation import vtkScalarBarActor
+        from vtkmodules.vtkCommonCore import vtkLookupTable
+        from CSXCAD.Viewer import Viewer, ViewItem
+        v = Viewer(_Structure(), size=(400, 300))
+        iren = _Interactive(v, (400, 300))
+        item = v.AddItem(ViewItem('field'), group='results')
+        bar = vtkScalarBarActor()
+        bar.SetLookupTable(vtkLookupTable())
+        v.AddLegend(item, bar)
+        v.Render()
+
+        def event(name, x, y, repeat=0):
+            iren.SetEventInformation(x, y, 0, 0, '\0', repeat)
+            iren.InvokeEvent(name)
+        x0, y0 = bar.GetPosition()
+        cx = int(400 * (x0 + bar.GetWidth() / 2))
+        cy = int(300 * (y0 + bar.GetHeight() / 2))
+        cam = v.GetCamera()
+        event('LeftButtonPressEvent', cx, cy)
+        event('MouseMoveEvent', cx - 100, cy - 60)
+        event('LeftButtonReleaseEvent', cx - 100, cy - 60)
+        self.assertEqual(v.GetCamera(), cam)   # dragged, not rotated
+        np.testing.assert_allclose(bar.GetPosition(), (x0 - 0.25, y0 - 0.2), atol=1e-9)
+        st = v.GetState()['legends']
+        np.testing.assert_allclose(st['results/field'], (x0 - 0.25, y0 - 0.2), atol=1e-9)
+        v2 = Viewer(_Structure(), offscreen=True, size=(400, 300), legends=st)
+        v2.AddLegend(v2.AddItem(ViewItem('field'), group='results'), bar)
+        v2.Capture()
+        np.testing.assert_allclose(bar.GetPosition(), (x0 - 0.25, y0 - 0.2), atol=1e-9)
+        v.Render()
+        # a double click puts it back
+        event('LeftButtonPressEvent', cx - 100, cy - 60, repeat=1)
+        event('LeftButtonReleaseEvent', cx - 100, cy - 60)
+        self.assertEqual(v.GetLegendPositions(), {})
+        self.assertAlmostEqual(bar.GetPosition()[0], x0)
+        # elsewhere the left button still rotates
+        event('LeftButtonPressEvent', 100, 150)
+        event('MouseMoveEvent', 160, 150)
+        event('LeftButtonReleaseEvent', 160, 150)
+        self.assertNotEqual(v.GetCamera()['position'], cam['position'])
+
+    def test_tight_fit(self):
+        # the fit follows the geometry, not its bounding box, and keeps the
+        # legend column free
+        from vtkmodules.vtkRenderingAnnotation import vtkScalarBarActor
+        from vtkmodules.vtkCommonCore import vtkLookupTable
+        from CSXCAD.Viewer import Viewer, ViewItem
+        csx = ContinuousStructure()
+        csx.AddMetal('ball').AddSphere([0, 0, 0], 10)
+        v = Viewer(csx, offscreen=True, size=(400, 300), axes=False, grid=dict(visible=False))
+        ren = v.GetRenderer()
+
+        def extent():
+            pts = v._FitPoints()[::7]
+            xy = []
+            for p in pts:
+                ren.SetWorldPoint(*p, 1.0)
+                ren.WorldToDisplay()
+                xy.append(ren.GetDisplayPoint()[:2])
+            xy = np.array(xy) / (400, 300)
+            return xy.min(axis=0), xy.max(axis=0)
+        v.SetView('iso', fit=True)
+        lo, hi = extent()
+        self.assertGreater(hi[1] - lo[1], 0.9)
+        self.assertTrue((lo > 0).all() and (hi < 1).all())
+        bar = vtkScalarBarActor()
+        bar.SetLookupTable(vtkLookupTable())
+        v.AddLegend(v.AddItem(ViewItem('field')), bar)
+        v.SetView('iso', fit=True)
+        lo, hi = extent()
+        self.assertLess(hi[0], 1 - v._LegendShare(400) + 0.01)
+
+    def test_clipping_follows_items(self):
+        # an item added after the camera was set is not cut by the near plane
+        from vtkmodules.vtkFiltersSources import vtkSphereSource
+        from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
+        from CSXCAD.Viewer import Viewer, ViewItem
+        v = Viewer(_Structure(), size=(400, 300), view='iso')
+        _Interactive(v, (400, 300))
+        v.Render()
+        cam = v.GetRenderer().GetActiveCamera()
+        pos = np.array(cam.GetPosition())
+        src = vtkSphereSource()
+        src.SetCenter(*(0.85 * pos))   # close to the camera
+        src.SetRadius(0.05 * np.linalg.norm(pos))
+        m = vtkPolyDataMapper()
+        m.SetInputConnection(src.GetOutputPort())
+        a = vtkActor()
+        a.SetMapper(m)
+        v.SetCamera(v.GetCamera())   # a fixed view: no refit
+        v.AddItem(ViewItem('ball', a))
+        v.Render()
+        near = cam.GetClippingRange()[0]
+        self.assertLess(near, 0.1 * np.linalg.norm(pos))
+
+    def test_rubber_band_2d(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), size=(400, 300))
+        iren = _Interactive(v, (400, 300))
+        v.SetMode2D(True)
+
+        def event(name, x, y):
+            iren.SetEventInformation(x, y, 0, 0)
+            iren.InvokeEvent(name)
+        scale = v.GetCamera()['parallel_scale']
+        event('LeftButtonPressEvent', 50, 60)
+        event('MouseMoveEvent', 150, 210)
+        band = v._band.GetMapper().GetInput()
+        self.assertEqual([band.GetPoint(i)[:2] for i in range(4)],
+                         [(50, 60), (150, 60), (150, 210), (50, 210)])
+        event('LeftButtonReleaseEvent', 150, 210)
+        self.assertIsNone(v._band)
+        self.assertAlmostEqual(v.GetCamera()['parallel_scale'], scale * 150 / 300)
+
+    def test_pan_2d(self):
+        # the middle button drags the scene along with the mouse, along any axis
+        from CSXCAD.Viewer import Viewer
+        for view in ('+x', '-x', '+y', '-y', '+z', '-z'):
+            v = Viewer(_Structure(), size=(400, 300), view=view)
+            iren = _Interactive(v, (400, 300))
+            v.SetMode2D(True)
+            ren = v._renderer
+            ren.SetWorldPoint(*v.GetCamera()['focal_point'], 1)
+            ren.WorldToDisplay()
+            ren.SetDisplayPoint(200, 150, ren.GetDisplayPoint()[2])
+            ren.DisplayToWorld()
+            w = np.array(ren.GetWorldPoint())
+            for name, x, y in (('MiddleButtonPressEvent', 200, 150), ('MouseMoveEvent', 230, 170),
+                               ('MouseMoveEvent', 260, 190), ('MiddleButtonReleaseEvent', 260, 190)):
+                iren.SetEventInformation(x, y, 0, 0)
+                iren.InvokeEvent(name)
+            ren.SetWorldPoint(*(w[:3] / w[3]), 1)
+            ren.WorldToDisplay()
+            np.testing.assert_allclose(ren.GetDisplayPoint()[:2], (260, 190), atol=0.5, err_msg=view)
+
+    def test_focus_at_cursor(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), size=(400, 300), view='+z')
+        iren = _Interactive(v, (400, 300))
+        v.Fit()
+        ren = v._renderer
+        ren.SetWorldPoint(5, 5, 1.5, 1)
+        ren.WorldToDisplay()
+        x, y, _ = ren.GetDisplayPoint()
+
+        def press_f(x, y):
+            iren.SetEventInformation(int(round(x)), int(round(y)), 0, 0, 'f', 0, 'f')
+            iren.InvokeEvent('CharEvent')
+        # nothing under the mouse: the camera stays
+        cam = v.GetCamera()
+        press_f(1, 1)
+        self.assertEqual(v.GetCamera(), cam)
+        # 3D: the camera turns towards the point and moves closer
+        press_f(x, y)
+        new = v.GetCamera()
+        np.testing.assert_allclose(new['focal_point'], (5, 5, 1.5), atol=0.3)
+        self.assertLess(np.linalg.norm(np.subtract(new['position'], new['focal_point'])),
+                        np.linalg.norm(np.subtract(cam['position'], cam['focal_point'])))
+        # 2D: the view slides within the plane, still looking along -z
+        v.SetMode2D(True)
+        ren.SetWorldPoint(-5, -5, 1.5, 1)
+        ren.WorldToDisplay()
+        press_f(*ren.GetDisplayPoint()[:2])
+        new = v.GetCamera()
+        np.testing.assert_allclose(new['focal_point'][:2], (-5, -5), atol=0.3)
+        d = np.subtract(new['focal_point'], new['position'])
+        np.testing.assert_allclose(d / np.linalg.norm(d), (0, 0, -1), atol=1e-9)
+
+    def test_click(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), size=(400, 300))
+        iren = _Interactive(v, (400, 300))
+        from CSXCAD.Viewer.Core import ViewerHost
+        clicks = []
+
+        class Host(ViewerHost):
+            def OnClick(self, x, y):
+                clicks.append((x, y))
+        v.SetHost(Host())
+
+        def drag(x0, x1):
+            for name, x in (('LeftButtonPressEvent', x0), ('MouseMoveEvent', x1), ('LeftButtonReleaseEvent', x1)):
+                iren.SetEventInformation(x, 150, 0, 0)
+                iren.InvokeEvent(name)
+        # in 3D the trackball style grabs the mouse, so the release is not seen directly
+        for mode_2d in (False, True):
+            v.SetMode2D(mode_2d)
+            del clicks[:]
+            drag(200, 202)
+            drag(200, 260)
+            self.assertEqual(clicks, [(202, 150)])
+        # switching picking off also clears the selection
+        from CSXCAD.Viewer.Actions import GetAction
+        v.Highlight('patch')
+        GetAction('picking').Trigger(v)
+        self.assertFalse(v.GetPicking())
+        self.assertIsNone(v.GetHighlight())
+        drag(200, 200)
+        self.assertEqual(clicks, [(202, 150)])
+        # without primitive selection a highlighted primitive becomes its property
+        v.SetPrimitiveSelection(True)
+        v.Highlight(('patch', 0))
+        GetAction('select_primitives').Trigger(v)
+        self.assertEqual(v.GetHighlight(), ['patch'])
+
+    def test_legends_and_hover(self):
+        from CSXCAD.Viewer import Viewer, ViewItem
+        from vtkmodules.vtkFiltersSources import vtkPlaneSource
+        from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
+        from vtkmodules.vtkRenderingAnnotation import vtkScalarBarActor
+        from vtkmodules.vtkCommonCore import vtkLookupTable
+
+        class Plane(ViewItem):
+            def __init__(self, name, z):
+                src = vtkPlaneSource()
+                src.SetOrigin(-5, -5, z)
+                src.SetPoint1(25, -5, z)
+                src.SetPoint2(-5, 25, z)
+                src.Update()
+                m = vtkPolyDataMapper()
+                m.SetInputData(src.GetOutput())
+                a = vtkActor()
+                a.SetMapper(m)
+                super().__init__(name, a, include_in_bounds=True)
+
+            def GetValueText(self, pos, prop, cell):
+                return '{} z={:.1f}'.format(self.GetName(), pos[2])
+
+        v = Viewer(_Structure(), offscreen=True, size=(1200, 600))
+        cam = v.GetCamera()
+        items = [v.AddItem(Plane(n, z), group='results') for n, z in (('a', 3), ('b', 4), ('c', 5))]
+        # a view that was only fitted is fitted again to include new items
+        self.assertNotEqual(v.GetCamera()['position'], cam['position'])
+        v.SetCamera(cam)
+        v.AddItem(Plane('d', 40), group='results').SetVisible(False)
+        self.assertEqual(v.GetCamera(), cam)
+        bars = [vtkScalarBarActor() for _ in items]
+        for bar in bars:
+            bar.SetLookupTable(vtkLookupTable())
+        for it, bar in zip(items, bars):
+            v.AddLegend(it, bar)
+        v.Capture()
+        x = [b.GetPosition()[0] for b in bars]
+        self.assertTrue(x[0] < x[1] < x[2] < 1)
+        v.SetVisible('results/b', False)
+        v.Capture()
+        self.assertFalse(bars[1].GetVisibility())
+        self.assertAlmostEqual(bars[0].GetPosition()[0], x[1])
+        v.SetView('+z')
+        v.Capture()
+        self.assertEqual(v.GetItemValueText(600, 300), 'c z=5.0')
+        self.assertEqual(v.Pick(600, 300)['item'], 'results/c')   # the nearest one
+        v.SetSize((400, 300))
+        v.Capture()
+        self.assertEqual(bars[0].GetPosition()[0], bars[2].GetPosition()[0])   # stacked
+        self.assertIsNone(v.GetItemValueText(2, 2))
+        v.RemoveItem(items[2])
+        self.assertEqual(len(v.GetLegends()), 2)
+
+    def test_highlight_curved_hidden(self):
+        from CSXCAD.Viewer import Viewer
+        csx = _Structure()
+        ball = csx.AddMetal('ball')
+        ball.AddSphere([0, 0, 5], 3)
+        ball.SetVisibility(False)
+        v = Viewer(csx, offscreen=True, size=(400, 300))
+        v.Highlight('ball')
+        # a sphere has no feature edges: the outline is its silhouette, and a
+        # tint shows the shape of the hidden property
+        sc = v._scene
+        lines = sc.highlight_actor.GetMapper().GetInputAlgorithm()
+        lines.Update()
+        self.assertGreater(lines.GetOutput().GetNumberOfLines(), 0)
+        self.assertFalse(sc.Entry('ball').surf_actor.GetVisibility())
+        np.testing.assert_allclose(sc.highlight_surf.GetBounds(), (-3, 3, -3, 3, 2, 8), atol=0.05)
+
+    def test_labels(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True, size=(400, 300), labels=True, view='+z')
+        v.Screenshot()
+        ren = v._renderer
+        # the substrate label attaches to its top, upper-right corner
+        ren.SetWorldPoint(25, 25, 1.5, 1)
+        ren.WorldToDisplay()
+        # (labels and leaders are placed relative to the view, for tiled screenshots)
+        w, h = ren.GetSize()
+        anchors = v._scene._leaders.GetMapper().GetInput().GetPoints()
+        anchors = [anchors.GetPoint(i)[:2] for i in range(0, anchors.GetNumberOfPoints(), 2)]
+        self.assertIn(tuple(round(c) for c in ren.GetDisplayPoint()[:2]),
+                      [(round(a[0] * w), round(a[1] * h)) for a in anchors])
+        # and no two labels overlap
+        boxes = []
+        for e in v._scene.entries:
+            if e.label is not None and e.label.GetVisibility():
+                bb = [0.0] * 4
+                e.label.GetBoundingBox(ren, bb)
+                x, y = e.label.GetPosition()
+                boxes.append((x * w, y * h, bb[1] - bb[0], bb[3] - bb[2]))
+        self.assertGreaterEqual(len(boxes), 3)
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                self.assertFalse(a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and
+                                 a[1] < b[1] + b[3] and b[1] < a[1] + a[3])
+
+    def test_wrong_value_not_stored(self):
+        # a setter that refuses a value leaves the state as it was, so that
+        # SetState(GetState()) still works
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True, clip=dict(normal='y', position=1))
+        before = v.GetState()
+        for call in (lambda: v.SetBackground('nocolour'), lambda: v.SetEdgeColor('nocolour'),
+                     lambda: v.SetGrid(color='nocolour'), lambda: v.SetGrid(opacity='x'),
+                     lambda: v.SetClip(normal='w'), lambda: v.SetClip(normal=(0, 0, 0)),
+                     lambda: v.SetAxes('no'), lambda: v.Highlight('patch', dim_others='maybe')):
+            with self.assertRaises(ValueError):
+                call()
+        self.assertEqual(v.GetState(), before)
+        v.SetState(v.GetState())
+
+class TestViewerFigures(unittest.TestCase):
+
+    def setUp(self):
+        if not HAS_VTK:
+            self.skipTest('vtk not available')
+        try:
+            import matplotlib
+        except ImportError:
+            self.skipTest('matplotlib not available')
+        matplotlib.use('Agg')
+
+    def _Figure(self):
+        return _Figure()
+
+    def test_tree_and_visibility(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        fig = self._Figure()
+        vf = v.AddFigure(fig)
+        self.assertEqual(vf.GetName(), 'S-parameters')
+        self.assertEqual(vf.GetCurves(), ['S11', 'S21', 'SAR'])
+        node = v.GetTree('figures')
+        self.assertEqual([c['kind'] for c in node['children']], ['figure'])
+        self.assertEqual([c['label'] for c in node['children'][0]['children']], ['S11', 'S21', 'SAR'])
+        self.assertTrue(v.GetVisible('figures/S-parameters'))
+        v.SetVisible('figures/S-parameters/S21', False)
+        self.assertFalse(fig.axes[0].get_lines()[1].get_visible())
+        self.assertFalse(v.GetVisible('figures/S-parameters/S21'))
+        v.SetVisible('figures', False)         # the group hides the figures, not the curves
+        self.assertFalse(vf.IsShown())
+        self.assertTrue(v.GetVisible('figures/S-parameters/S11'))
+        v.RaiseFigure('S-parameters')          # raising shows it again
+        self.assertTrue(vf.IsShown())
+        s11, s21 = fig.axes[0].get_lines()[:2]
+        lw = s11.get_linewidth()
+        sar = vf.GetCurveArtists('SAR')[0]
+        edges = np.array(sar.get_linewidth(), copy=True)
+        v.HighlightCurves(['figures/S-parameters/S11', 'figures/S-parameters/SAR'])
+        self.assertGreater(s11.get_linewidth(), lw)    # thicker
+        np.testing.assert_array_equal(sar.get_linewidth(), edges)   # the map keeps its edges
+        self.assertEqual(vf.GetHighlight(), ['S11', 'SAR'])
+        v.HighlightCurves(['figures/S-parameters/S21'])
+        self.assertEqual((s11.get_linewidth(), vf.GetHighlight()), (lw, ['S21']))
+        v.HighlightCurves([])
+        self.assertEqual(s21.get_linewidth(), lw)
+        with self.assertRaises(ValueError):
+            v.HighlightCurves(['figures/S-parameters'])
+        d = v.Describe()['figures']['figures/S-parameters']
+        self.assertEqual((d['shown'], d['curves']), (True, dict(S11=True, S21=False, SAR=True)))
+        self.assertIn('figures/S-parameters (shown): S11, S21 (hidden), SAR', v.Describe('text'))
+        vf2 = v.AddFigure(self._Figure(), curves={'both': fig.axes[0].get_lines()[:2]})
+        self.assertEqual(vf2.GetName(), 'S-parameters (2)')
+        self.assertEqual(vf2.GetCurves(), ['both'])
+        self.assertEqual(list(v.GetFigures()), ['S-parameters', 'S-parameters (2)'])
+        with self.assertRaises(ValueError):
+            v.AddFigure(vf)
+        v.RemoveFigure(vf)
+        v.RemoveFigure('S-parameters (2)')
+        self.assertNotIn('figures', [n['path'] for n in v.GetTree()])
+
+    def test_scatter_without_colours(self):
+        # a scatter or fill_between has no colour range: automatic, not an error
+        import matplotlib.pyplot as plt
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        fig, ax = plt.subplots()
+        ax.scatter([1, 2], [3, 4], label='points')
+        ax.fill_between([1, 2], [0, 1], [1, 2], label='band')
+        ax.legend()
+        vf = v.AddFigure(fig)
+        st = v.GetState()
+        v.SetState(json.loads(json.dumps(st)))
+        self.assertEqual(vf.GetCurves(), ['points', 'band'])
+        plt.close(fig)
+
+    def test_bar_and_errorbar_curves(self):
+        # labelled bar() and errorbar() plots are curves too, shown and hidden whole
+        import matplotlib.pyplot as plt
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        fig, ax = plt.subplots()
+        bars = ax.bar([1, 2], [3, 4], label='bars')
+        ax.errorbar([1, 2], [3, 4], yerr=[0.5, 0.5], label='err')
+        vf = v.AddFigure(fig, name='mixed')
+        self.assertEqual(sorted(vf.GetCurves()), ['bars', 'err'])
+        v.SetVisible('figures/mixed/bars', False)
+        self.assertFalse(any(p.get_visible() for p in bars.patches))
+        v.SetState(json.loads(json.dumps(v.GetState())))
+        json.dumps(v.Describe('dict'))
+        json.dumps(vf.GetData())
+        vf.SetHighlight(['err'])
+        v.GetItemParameters(vf)
+        plt.close(fig)
+
+    def test_view_before_figures(self):
+        # a view applied before the figures exist (e.g. openems-view) shows or
+        # hides them and their curves, and the state reports them
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True,
+                   visible={'figures/S-parameters/S21': False, 'figures/other': False})
+        vf = v.AddFigure(self._Figure())
+        other = v.AddFigure(self._Figure(), name='other')
+        self.assertEqual((vf.IsShown(), vf.GetCurveVisible('S21'), vf.GetCurveVisible('S11')), (True, False, True))
+        self.assertFalse(other.IsShown())
+        st = v.GetState()['visible']
+        self.assertEqual((st['figures/S-parameters/S21'], st['figures/S-parameters/S11'], st['figures/other']),
+                         (False, True, False))
+
+    def test_plain_label(self):
+        # mathtext labels become plain text for the tree rows
+        from CSXCAD.Viewer import Viewer
+        from CSXCAD.Viewer.Figures import PlainLabel
+        self.assertEqual(PlainLabel(r'$\Re\{Z_{in}\}$'), 'Re(Zᵢₙ)')
+        self.assertEqual(PlainLabel(r'arg $S_{11}$ / $\pi a^2$'), 'arg S₁₁ / πa²')
+        self.assertEqual(PlainLabel(r'$\beta_{MSL}$, $Z_{L, 0}$'), 'β_MSL, Z_(L, 0)')
+        self.assertEqual(PlainLabel(r'cost \$5'), 'cost $5')   # an escaped dollar, no math
+        fig = self._Figure()
+        s11, s21 = fig.axes[0].get_lines()[:2]
+        # two names with the same plain text
+        vf = Viewer(_Structure(), offscreen=True).AddFigure(fig, curves={'$S_{11}$': s11, 'S₁₁': s21})
+        self.assertEqual(vf.GetCurves(), ['S₁₁', 'S₁₁ (2)'])
+        self.assertEqual(vf.GetCurveArtists('S₁₁ (2)'), [s21])
+        s21.set_label('$S11$')   # the same for the labels found in the figure
+        self.assertEqual(Viewer(_Structure(), offscreen=True).AddFigure(fig).GetCurves(),
+                         ['S11', 'S11 (2)', 'SAR'])
+
+    def test_output_mode(self):
+        from CSXCAD.Viewer import Core, Viewer
+        v = Viewer(_Structure(), offscreen=True, name='fig_test')
+        v.AddFigure(self._Figure())
+        hidden = v.AddFigure(self._Figure(), name='hidden', shown=False)
+        self.assertFalse(hidden.IsShown())
+        with tempfile.TemporaryDirectory() as tmp:
+            v._WriteOutput(tmp)
+            self.assertTrue(os.path.exists(os.path.join(tmp, 'fig_test_S-parameters.png')))
+            self.assertTrue(os.path.exists(os.path.join(tmp, 'fig_test_S-parameters.json')))
+            self.assertFalse(os.path.exists(os.path.join(tmp, 'fig_test_hidden.png')))
+            # all figures, as files named after them
+            out = os.path.join(tmp, 'figures')
+            self.assertEqual(v.SaveFigures(out), [os.path.join(out, 'S-parameters.png'),
+                                                  os.path.join(out, 'hidden.png')])
+            self.assertTrue(all(os.path.isfile(f) for f in v.SaveFigures(out, prefix='x_', fmt='svg')))
+            # names that give the same file get numbers
+            v.AddFigure(self._Figure(), name='S 11')
+            v.AddFigure(self._Figure(), name='S_11')
+            names = [os.path.basename(f) for f in v.SaveFigures(os.path.join(tmp, 'clash'))]
+            self.assertEqual(names[-2:], ['S_11.png', 'S_11_2.png'])
+        Core._OUTPUT['counts'].pop('fig_test', None)
+        # a wrong path or setting names those there are
+        with self.assertRaisesRegex(KeyError, 'unknown item path "figures/nope"; the items and figures: .*S-parameters'):
+            v.GetItemParameters('figures/nope')
+
+    def test_figure_data(self):
+        # what a figure shows as data: curves, lines across, maps, a second y axis
+        from matplotlib.figure import Figure
+        from CSXCAD.Viewer import Viewer
+        fig = Figure()
+        ax1, ax2 = fig.subplots(1, 2)
+        ax1.plot([1, 2, 3], [0.5, np.nan, -2], label='$S_{11}$')
+        ax1.axhline(-10, label='limit')
+        ax1.axvline(2.5, label='f0')
+        ax1.set_xlabel('f (GHz)')
+        ax1.set_ylabel('dB')
+        twin = ax1.twinx()
+        twin.plot([1, 3], [5, 6], label='phase')
+        twin.set_ylabel('deg')
+        ax2.set_title('SAR')
+        m = ax2.pcolormesh([0, 1, 3], [0, 2], np.array([[1.0, 2.0]]))
+        fig.colorbar(m, ax=ax2).set_label('W/kg')
+        fig.suptitle('data')
+        v = Viewer(_Structure(), offscreen=True)
+        d = v.AddFigure(fig).GetData()
+        self.assertEqual(d['name'], 'data')
+        a = d['axes'][0]
+        self.assertEqual(len(d['axes']), 2)
+        self.assertEqual((a['xlabel'], a['ylabel'], a['ylabel_right'], a['xscale'], a['projection']),
+                         ('f (GHz)', 'dB', 'deg', 'linear', 'rectilinear'))
+        curves = {c['name']: c for c in d['curves']}
+        self.assertEqual(sorted(curves), ['SAR', 'S₁₁', 'f0', 'limit', 'phase'])
+        s11 = curves['S₁₁']
+        self.assertEqual((s11['kind'], s11['x'], s11['y'], s11['axes'], s11['right'], s11['visible']),
+                         ('line', [1, 2, 3], [0.5, None, -2], 0, False, True))
+        self.assertEqual((curves['limit']['kind'], curves['limit']['y']), ('hline', -10))
+        self.assertEqual((curves['f0']['kind'], curves['f0']['x']), ('vline', 2.5))
+        self.assertEqual((curves['phase']['axes'], curves['phase']['right']), (0, True))
+        sar = curves['SAR']
+        self.assertEqual((sar['kind'], sar['axes'], sar['x'], sar['y'], sar['values'], sar['label']),
+                         ('map', 1, [0, 1, 3], [0, 2], [[1, 2]], 'W/kg'))
+        self.assertNotIn('NaN', json.dumps(d))   # plain JSON
+        # next to the image, on request
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(v.SaveFigures(tmp, data=True), [os.path.join(tmp, 'data.png')])
+            with open(os.path.join(tmp, 'data.json')) as f:
+                self.assertEqual(json.load(f), json.loads(json.dumps(d)))
+
+class TestViewerImport(unittest.TestCase):
+
+    def test_lazy_imports(self):
+        import subprocess
+        import sys
+        code = ('import sys, CSXCAD, CSXCAD.Viewer; '
+                'print(any(m.startswith(("vtk", "PySide6")) for m in sys.modules))')
+        out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(out.stdout.strip(), 'False', out.stderr)
+
+    def test_items_render_without_viewer(self):
+        # an item built before any Viewer exists (only ViewItem imported) gets
+        # OpenGL actors; generic ones are not drawn
+        if not HAS_VTK:
+            self.skipTest('vtk not available')
+        import subprocess
+        import sys
+        code = ('from CSXCAD.Viewer import ViewItem; '
+                'from vtkmodules.vtkRenderingCore import vtkActor; '
+                'from vtkmodules.vtkRenderingAnnotation import vtkScalarBarActor; '
+                'print(type(vtkActor()).__name__, type(vtkScalarBarActor()).__name__)')
+        out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(out.stdout.split()[0], 'vtkOpenGLActor', out.stderr)
+
+if __name__ == '__main__':
+    unittest.main()

@@ -56,7 +56,7 @@ jobs:
           /tmp/venv/bin/pip install wheelhouse/*.whl mypy==2.4.1
           cd /tmp
           /tmp/venv/bin/python $GITHUB_WORKSPACE/python/make_stubs.py --check
-          /tmp/venv/bin/python -m mypy.stubtest CSXCAD --allowlist $GITHUB_WORKSPACE/python/stubtest-allowlist.txt
+          /tmp/venv/bin/python -m mypy.stubtest CSXCAD --allowlist $GITHUB_WORKSPACE/python/stubtest-allowlist.txt --mypy-config-file $GITHUB_WORKSPACE/python/stubtest-mypy.ini
           /tmp/venv/bin/python $GITHUB_WORKSPACE/python/tests/test_examples.py --write examples.py
           /tmp/venv/bin/python -m mypy --strict --disable-error-code union-attr examples.py
           cp $GITHUB_WORKSPACE/python/tests/test_typing.py .

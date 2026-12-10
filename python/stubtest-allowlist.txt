@@ -5,3 +5,6 @@ CSXCAD\..*\.__setstate_cython__
 CSXCAD\..*\.__test__
 # the type names of the signatures, for type checkers only
 CSXCAD\._types
+# the viewer is plain Python with its types in the source, nothing for
+# stubtest to compare (stubtest-mypy.ini keeps it out of the build)
+CSXCAD\.Viewer(\..*)?

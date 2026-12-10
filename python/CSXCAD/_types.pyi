@@ -35,3 +35,8 @@ CoordSystemType: TypeAlias = Literal[0, 1] | CoordinateSystem
 # '#rrggbb', '#rgb', (R, G, B) or a colour name
 Color: TypeAlias = str | Sequence[int]
 PathLike: TypeAlias = str | os.PathLike[str]
+# a colour of the viewer (CSXCAD.Viewer): a name, '#rrggbb', '#rrggbbaa', or
+# RGB(A) as floats in 0..1 or as ints in 0..255
+ViewColor: TypeAlias = str | Sequence[float]
+# a bounding box (xmin, xmax, ymin, ymax, zmin, zmax)
+Bounds: TypeAlias = tuple[float, float, float, float, float, float]

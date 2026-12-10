@@ -52,6 +52,14 @@ classifiers = [
     'Operating System :: Microsoft :: Windows',
 ]
 
+[project.optional-dependencies]
+# BSD 3-Clause (https://gitlab.kitware.com/vtk/vtk/-/blob/master/Copyright.txt)
+# PSF-based Matplotlib License (https://matplotlib.org/stable/project/license.html)
+viewer = ["vtk", "matplotlib"]
+# LGPLv3 (https://pypi.org/project/PySide6/); the Essentials have all the
+# viewer uses (QtCore, QtGui, QtWidgets, QtSvg), without ~450 MB of add-ons
+gui = ["vtk", "matplotlib", "PySide6-Essentials"]
+
 [project.urls]
 Homepage = "https://openems.de"
 Documentation = "https://docs.openems.de"
