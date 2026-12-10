@@ -51,6 +51,8 @@ there are unreleased changes. It becomes the next release entry.
   the lines in it.
 - Python: `SmoothMeshLines()` raises `TypeError` for an unknown keyword
   argument; it ignored it.
+- A new property's edge colour defaults to black instead of its (random) fill
+  colour, so edges stand out in a viewer. `SetColor()` still sets both.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read

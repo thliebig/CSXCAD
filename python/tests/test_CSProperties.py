@@ -139,6 +139,7 @@ class Test_CSPrimMethods(unittest.TestCase):
     @unittest.skipUnless(HAS_MATPLOTLIB, 'colour names need matplotlib')
     def test_color_names(self):
         prop = CSProperties.CSPropMaterial(self.pset)
+        self.assertEqual(prop.GetEdgeColor()[:3], (0,0,0))   # default
         prop.SetColor('red')
         self.assertEqual(prop.GetFillColor(), (255,0,0,255))
         self.assertEqual(prop.GetEdgeColor(), (255,0,0,255))
