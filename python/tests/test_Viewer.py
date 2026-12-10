@@ -510,6 +510,24 @@ class TestViewerState(unittest.TestCase):
         v.SetVisible(sub, False)
         self.assertFalse(v.GetVisible(sub))
 
+    def test_relative_size(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure())
+        self.assertEqual(v.GetSize(), (800, 600))   # the default, on the reference screen
+        v.SetSize((0.5, 2.0))
+        self.assertEqual(v.GetState()['size'], [0.5, 2.0])
+        from CSXCAD.Viewer.Core import ViewerHost
+
+        class Host4K(ViewerHost):   # as a GUI on a 4K screen
+            def ScreenSize(self):
+                return (3840, 2160)
+        v.SetHost(Host4K())
+        v.SetSize((0.5, 2.0))
+        self.assertEqual(v.GetSize(), (1970, 985))
+        self.assertEqual(v.GetState()['size'], [0.5, 2.0])
+        v.SetSize((640, 480))   # pixels stay pixels
+        self.assertEqual(v.GetSize(), (640, 480))
+
     def test_item_settings(self):
         # item settings travel in the view state, also to items added later
         from CSXCAD.Viewer import Viewer, ViewItem
@@ -708,6 +726,19 @@ class TestViewerState(unittest.TestCase):
             ViewItem.SetParameter(cuts2, 'm', 1)
         with self.assertRaisesRegex(KeyError, 'has no part "cut 9"; the parts: cut 0, cut 1'):
             ViewItem.SetPartVisible(cuts2, 'cut 9', True)
+
+    def test_file_name(self):
+        # a structure read from a file knows it (GUI: Reload, Save XML)
+        from CSXCAD.Viewer import Viewer
+        with tempfile.TemporaryDirectory() as tmp:
+            fn = os.path.join(tmp, 'struct.xml')
+            _Structure().Write2XML(fn)
+            v = Viewer(fn)
+            self.assertEqual(v.GetFileName(), fn)
+            v.SetCSX(_Structure())
+            self.assertIsNone(v.GetFileName())
+            v.SetFileName(fn)
+            self.assertEqual(v.GetFileName(), fn)
 
     def test_describe_failing_item(self):
         # a failing item hook does not break the summary (nor the output mode)
@@ -1177,6 +1208,18 @@ class TestViewerOutput(unittest.TestCase):
         GetAction('select_primitives').Trigger(v)
         self.assertEqual(v.GetHighlight(), ['patch'])
 
+    def test_scaled_capture_of_window(self):
+        # a capture at another size renders in an own window and comes back
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), size=(200, 150))
+        _Interactive(v, (200, 150))
+        one = v.Capture().astype(float)
+        two = v.Capture(scale=2).astype(float)
+        self.assertEqual(two.shape[:2], (300, 400))
+        small = two.reshape(150, 2, 200, 2, -1).mean(axis=(1, 3))
+        self.assertLess(np.abs(small - one).mean(), 8)
+        np.testing.assert_allclose(v.Capture().astype(float), one, atol=1)
+
     def test_legends_and_hover(self):
         from CSXCAD.Viewer import Viewer, ViewItem
         from vtkmodules.vtkFiltersSources import vtkPlaneSource
@@ -1515,6 +1558,25 @@ class TestViewerFigures(unittest.TestCase):
         v.GetItemParameters(vf)
         plt.close(fig)
 
+    def test_remove_figures_group(self):
+        # the figures group takes its figures along (in the GUI: their tabs)
+        from CSXCAD.Viewer import Viewer
+        from CSXCAD.Viewer.Core import ViewerHost
+        removed = []
+
+        class Host(ViewerHost):
+            def FigureRemoved(self, figure):
+                removed.append(figure.GetName())
+
+        v = Viewer(_Structure(), offscreen=True)
+        v.SetHost(Host())
+        vf = v.AddFigure(self._Figure())
+        v.AddFigure(self._Figure(), name='other')
+        v.RemoveGroup('figures')
+        self.assertEqual((v.GetFigures(), removed, vf.GetPath()), ({}, ['S-parameters', 'other'], None))
+        self.assertNotIn('figures', v._scene.tree.nodes)
+        v.AddFigure(vf)   # free to be added again
+
     def test_view_before_figures(self):
         # a view applied before the figures exist (e.g. openems-view) shows or
         # hides them and their curves, and the state reports them
@@ -1616,6 +1678,156 @@ class TestViewerFigures(unittest.TestCase):
             with open(os.path.join(tmp, 'data.json')) as f:
                 self.assertEqual(json.load(f), json.loads(json.dumps(d)))
 
+    def test_gui(self):
+        # in a subprocess, to use Qt's offscreen platform and a scratch config
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest('PySide6 not available')
+        import subprocess
+        import sys
+        code = """
+import sys
+sys.path.insert(0, {tests!r})
+from test_Viewer import _Structure, _Figure
+import matplotlib
+matplotlib.use('QtAgg')
+from PySide6.QtWidgets import QApplication, QWidget
+app = QApplication([])
+from CSXCAD.Viewer import Viewer
+from CSXCAD.Viewer.GUI.MainWindow import MainWindow
+v = Viewer(_Structure(), offscreen=True)
+early = v.AddFigure(_Figure(), name='early', shown=False)   # before the window
+w = MainWindow(v, render_widget=QWidget())
+w.show()
+w.Start()
+assert early.GetPath() in w._figure_subs and w._figure_subs[early.GetPath()][0].isHidden()
+v.RaiseFigure('early')
+assert w.mdi.currentSubWindow() is w._figure_subs[early.GetPath()][0]
+v.RaiseFigure(None)
+v.RemoveFigure(early)
+vf = v.AddFigure(_Figure())
+app.processEvents()
+subs = w.mdi.subWindowList()
+assert [s.windowTitle() for s in subs] == ['3D view', 'S-parameters'], [s.windowTitle() for s in subs]
+from PySide6.QtCore import Qt
+assert all(s.testAttribute(Qt.WidgetAttribute.WA_NativeWindow) for s in subs)   # see _AddSubWindow
+sub, tb = w._figure_subs[vf.GetPath()]
+assert tb.iconSize() == w.Toolbar('View').iconSize()   # same height as the viewer's toolbars
+assert 'edit_parameters' not in tb._actions and 'zoom' in tb._actions   # settings go to the Settings dock
+assert w.mdi.currentSubWindow() is w._view_sub
+assert not tb.isVisible()                          # the 3D view is in front
+from CSXCAD.Viewer import ViewItem
+field = v.AddItem(ViewItem('field'), group='results')
+w.tree._items['results/field'].setSelected(True)
+assert w.item_editor.item is field
+view_tbs = [w.Toolbar(n) for n in ('View', 'Display', 'Grid')]
+w.Toolbar('Grid').setVisible(False)                # as the user left it
+w.tree.clearSelection()
+w.tree._items['figures/S-parameters/S21'].setSelected(True)
+app.processEvents()
+assert w.mdi.currentSubWindow() is sub and tb.isVisible()
+assert w.item_editor.item is vf and w.item_editor.sections == ['Curve S21']   # the curve's, not the earlier row's
+from PySide6.QtWidgets import QLineEdit, QComboBox
+w.item_editor._fields['S21/linestyle'][1].setCurrentIndex(1)   # edited in the form
+assert vf.GetCurveArtists('S21')[0].get_linestyle() == '--'
+assert w.info.toPlainText().startswith('S21'), w.info.toPlainText()
+assert not any(t.isVisible() for t in view_tbs)    # nothing for the 3D view behind the tab
+assert not w.dock_grid.isVisible()
+assert not w.Action('fit').isEnabled() and not w.Action('screenshot_qt').isEnabled()
+assert w.Action('open').isEnabled() and w.Action('clear_selection').isEnabled()
+w.tree.clearSelection()
+w.tree._items['figures/S-parameters'].setSelected(True)
+assert w.info.toPlainText().startswith('S-parameters') and 'S11, S21' in w.info.toPlainText()
+assert w.item_editor.item is vf and 'ylim' in w.item_editor._fields and 'S11/color' not in w.item_editor._fields
+edit = w.item_editor._fields['ylim'][1]
+edit.setText('-2, 3')
+edit.editingFinished.emit()
+assert vf.GetFigure().axes[0].get_ylim() == (-2, 3)
+assert v.GetState()['items']['figures/S-parameters']['ylim'] == [-2, 3]   # in the view state
+w.tree.clearSelection()
+w.tree._items['figures'].setSelected(True)         # a group: no info of the earlier row
+assert w.info.toPlainText() == '' and w.item_editor.item is None
+w.tree.clearSelection()
+w.tree._items['figures/S-parameters/S21'].setSelected(True)
+s21 = vf.GetCurveArtists('S21')[0]
+assert vf.GetHighlight() == ['S21'] and s21.get_linewidth() > vf.GetCurveArtists('S11')[0].get_linewidth()
+assert w.vtk_widget.isHidden()                     # a native window would paint over the tab
+w.tree.clearSelection()
+assert vf.GetHighlight() == []                     # deselected: back to its width
+w.tree._items['properties/materials/patch'].setSelected(True)
+app.processEvents()
+assert w.mdi.currentSubWindow() is w._view_sub and not tb.isVisible()
+assert not w.vtk_widget.isHidden()
+assert [t.isVisible() for t in view_tbs] == [True, True, False]   # back as they were
+assert w.dock_grid.isVisible()
+w.tree._items['results/field'].setSelected(True)
+w.mdi.setActiveSubWindow(sub)                      # a click on the figure's tab
+app.processEvents()
+assert [i.data(0, Qt.ItemDataRole.UserRole) for i in w.tree.selectedItems()] == ['figures/S-parameters']
+assert w.item_editor.item is vf and w.info.toPlainText().startswith('S-parameters')
+w.mdi.setActiveSubWindow(w._view_sub)              # and on the 3D view's: no figure row stays
+app.processEvents()
+assert w.tree.selectedItems() == [] and w.info.toPlainText() == ''
+w.tree._items['properties/materials/patch'].setSelected(True)
+w.mdi.setActiveSubWindow(w._view_sub)              # a property row stays
+assert len(w.tree.selectedItems()) == 1
+w.tree.clearSelection()
+assert w.Action('fit').isEnabled() and w.Action('screenshot_qt').isEnabled()
+row = w.tree._items['figures/S-parameters/S11']
+row.setCheckState(0, Qt.CheckState.Unchecked)     # the tree hides a curve
+assert not vf.GetCurveVisible('S11')
+w._view_sub.close()                                # the 3D view cannot be closed
+v.SetWindowMode('windows')
+v.RaiseFigure(vf)
+assert not w.vtk_widget.isHidden()                 # side by side, the 3D view stays
+assert w.Toolbar('View').isVisible() and w.Action('fit').isEnabled()   # and so do its controls
+w._view_sub.close()
+assert not w._view_sub.isHidden() and len(w.mdi.subWindowList()) == 2
+assert not (w._view_sub.windowFlags() & Qt.WindowType.WindowCloseButtonHint)
+sub.close()                                        # a figure closes as hidden
+assert sub.isHidden() and not vf.IsShown()
+v.SetWindowMode('tabs')
+from PySide6.QtWidgets import QTabBar
+tabs = lambda: [w.mdi.findChild(QTabBar).tabText(i) for i in range(w.mdi.findChild(QTabBar).count())]
+assert tabs() == ['3D view'], tabs()               # a hidden figure has no tab (a mode switch rebuilds the bar)
+assert w.mdi.currentSubWindow() is w._view_sub
+v.SetWindowMode('windows')
+assert w.tree._items['figures/S-parameters'].checkState(0) == Qt.CheckState.Unchecked
+v.RaiseFigure(vf)                                  # and comes back
+assert not sub.isHidden() and w.mdi.currentSubWindow() is sub
+v.SetWindowMode('tabs')
+assert tabs() == ['3D view', 'S-parameters'], tabs()
+v.SetVisible(vf.GetPath(), False)                  # hiding the current tab: the 3D view comes to the front
+assert w.mdi.currentSubWindow() is w._view_sub and tabs() == ['3D view'] and not w.vtk_widget.isHidden()
+v.RaiseFigure(vf)
+second = v.AddFigure(_Figure(), name='second')
+v.SetVisible(vf.GetPath(), False)
+assert tabs() == ['3D view', 'second'], tabs()
+w.mdi.setActiveSubWindow(w._figure_subs[second.GetPath()][0])   # a click on another tab
+assert tabs() == ['3D view', 'second'], tabs()
+v.SetVisible(vf.GetPath(), True)                   # back at its place, not at the end
+assert tabs() == ['3D view', 'S-parameters', 'second'], tabs()
+assert [s.windowTitle() for s in w.mdi.subWindowList()] == tabs()   # the area follows the tab order
+assert w.mdi.currentSubWindow() is w._figure_subs[vf.GetPath()][0]
+v.RemoveFigure(second)
+assert w._figure_subs[vf.GetPath()][0].isMaximized()
+v.RemoveFigure(vf)
+assert [s.windowTitle() for s in w.mdi.subWindowList()] == ['3D view']
+w.close()
+assert w.final_state is not None and w.final_state['window_mode'] == 'tabs'
+w2 = MainWindow(Viewer(_Structure(), offscreen=True, window_mode='windows'), render_widget=QWidget())
+assert w2.WindowMode() == 'windows' and w2._mode_actions['windows'].isChecked()   # from the view, not saved
+w2.close()
+print('ok')
+""".format(tests=os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_CONFIG_HOME=tmp)
+            # (a timeout: a modal dialog would wait forever)
+            out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=env, timeout=300)
+        self.assertEqual(out.stdout.strip(), 'ok', out.stderr)
+
+
 class TestViewerImport(unittest.TestCase):
 
     def test_lazy_imports(self):
@@ -1669,6 +1881,335 @@ class TestViewerImport(unittest.TestCase):
                 'print(type(vtkActor()).__name__, type(vtkScalarBarActor()).__name__)')
         out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(out.stdout.split()[0], 'vtkOpenGLActor', out.stderr)
+
+    def test_gui_reuse(self):
+        # Show() on a viewer with its window open: that window, a blocking one waits for it;
+        # in a subprocess, to use Qt's offscreen platform and a scratch config
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest('PySide6 not available')
+        import subprocess
+        import sys
+        code = """
+import sys
+sys.path.insert(0, {tests!r})
+from test_Viewer import _Structure
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QWidget
+app = QApplication([])
+from CSXCAD.Viewer import Viewer, GUI
+from CSXCAD.Viewer.GUI.MainWindow import MainWindow
+def window(viewer):
+    return MainWindow(viewer, render_widget=QWidget())
+v = Viewer(_Structure(), offscreen=True)
+assert GUI.OpenWindow(v) is None
+assert GUI.ShowGUI(v, block=False, window_class=window) is None
+w = GUI.OpenWindow(v)
+assert w is not None and w.isVisible()
+# a computation of the script in its status bar
+assert GUI.ShowProgress('NF2FF far.h5: plane 2 of 6', 0.25)
+assert w.progress_bar.isVisible() and w.progress_bar.value() == 250
+assert w.progress_label.text() == 'NF2FF far.h5: plane 2 of 6'
+GUI.ShowProgress('reading', None)
+assert w.progress_bar.maximum() == 0                # busy
+GUI.ShowProgress(None)
+assert not w.progress_bar.isVisible() and not w.progress_label.isVisible()
+QTimer.singleShot(200, w.close)
+state = GUI.ShowGUI(v, block=True, window_class=window)
+assert GUI.OpenWindow(v) is None and GUI._WINDOWS == [], GUI._WINDOWS
+assert not GUI.ShowProgress('nothing open')
+assert state is w.final_state and 'camera' in state, state
+from CSXCAD.Viewer.GUI.MainWindow import Icon, ICON_DIR
+import os
+assert not Icon('stop').isNull() and not Icon(os.path.join(ICON_DIR, 'stop.svg')).isNull()
+assert Icon(os.path.join(ICON_DIR, 'none.svg')).isNull()
+# a closed window is freed, and the figures in it can still be saved; also
+# one removed while the window is open
+import io, gc
+from matplotlib.figure import Figure
+figs = [Figure(), Figure()]
+for f in figs:
+    f.subplots().plot([0, 1], [0, 1], label='a')
+v3 = Viewer(_Structure(), offscreen=True)
+v3.AddFigure(figs[0], name='kept')
+gone = v3.AddFigure(figs[1], name='gone')
+before = len(QApplication.topLevelWidgets())
+GUI.ShowGUI(v3, block=False, window_class=window)
+v3.RemoveFigure(gone)
+figs[1].savefig(io.BytesIO(), format='png')
+GUI.OpenWindow(v3).close()
+for _ in range(3):
+    app.processEvents()
+    gc.collect()
+from PySide6.QtCore import QCoreApplication, QEvent
+QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+assert len(QApplication.topLevelWidgets()) <= before, (before, QApplication.topLevelWidgets())
+figs[0].savefig(io.BytesIO(), format='png')
+# a highlighted primitive stays one in the window
+v2 = Viewer(_Structure(), offscreen=True, highlight=['patch', 0])
+GUI.ShowGUI(v2, block=False, window_class=window)
+assert v2.GetHighlight() == [dict(prop='patch', primitive=0)], v2.GetHighlight()
+GUI.OpenWindow(v2).close()
+# Ctrl-C in the terminal while Show() blocks: the window closes, the script ends
+import signal
+QTimer.singleShot(300, lambda: os.kill(os.getpid(), signal.SIGINT))
+try:
+    GUI.ShowGUI(v, block=True, window_class=window)
+    raise AssertionError('Show() returned after Ctrl-C')
+except KeyboardInterrupt:
+    pass
+assert GUI.OpenWindow(v) is None
+assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+print('reused')
+""".format(tests=os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_CONFIG_HOME=tmp)
+            # (a timeout: without Ctrl-C handling the blocking Show() would wait forever)
+            out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 universal_newlines=True, env=env, timeout=300)
+        self.assertIn('reused', out.stdout, out.stderr)
+
+    def test_gui_extensions(self):
+        # an application adds actions, a dock and editable item settings;
+        # in a subprocess, to use Qt's offscreen platform and a scratch config
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest('PySide6 not available')
+        if not HAS_VTK:
+            self.skipTest('vtk not available')
+        import subprocess
+        import sys
+        code = """
+import sys
+sys.path.insert(0, {tests!r})
+from test_Viewer import _Structure
+from PySide6.QtWidgets import QApplication, QWidget, QLabel, QSpinBox
+app = QApplication([])
+from CSXCAD.Viewer import Viewer, ViewItem
+from CSXCAD.Viewer.Actions import Action
+from CSXCAD.Viewer.GUI.MainWindow import MainWindow
+
+class Win(MainWindow):
+    TITLE = 'App'
+    SETTINGS = ('CSXCAD-test', 'app')
+    def Customize(self):
+        self.AddDock('sim', 'Simulation', QLabel('idle'))
+
+class Field(ViewItem):
+    n = 3
+    def GetParameters(self):
+        return [dict(name='n', type='int', value=self.n, min=1, max=10, help='how many')] + [
+            dict(name='pos{{}}'.format(i), type='slider', value=0, values=[0, 1, 2], section='Planes')
+            for i in range(self.n - 3)]
+    def SetParameter(self, name, value):
+        self.n = value
+    def GetDescription(self):
+        return 'n={{}}'.format(self.n)
+    def GetActions(self):
+        return [('Reset', lambda: setattr(self, 'n', 3))]
+
+v = Viewer(_Structure(), offscreen=True)
+runs = []
+v.AddAction(Action('run', 'Run', lambda v: runs.append(1), group='Simulation'), toolbar='Simulation')
+w = Win(v, render_widget=QWidget())
+item = v.AddItem(Field('field'), group='results')
+v.AddAction(Action('stop', 'Stop', lambda v: None, group='Simulation'), toolbar='Simulation')
+assert w.windowTitle() == 'App', w.windowTitle()
+w.show()
+w.Start()
+v.SetWindowPosition((0.1, 0.2))
+a = w.screen().availableGeometry()
+assert (w.frameGeometry().x() - a.x(), w.frameGeometry().y() - a.y()) == \
+    (round(0.1 * a.width()), round(0.2 * a.height())), (w.frameGeometry(), a)
+assert v.GetState()['window_position'] == [0.1, 0.2], v.GetState()['window_position']
+assert v.GetState()['size'][0] <= 1   # relative on a screen
+assert w.dock_sim.widget().text() == 'idle'
+assert [a.text() for a in w.Toolbar('Simulation').actions()] == ['Run', 'Stop']
+assert [a.text() for a in w.Menu('Simulation').actions()] == ['Run', 'Stop']
+w.Action('run').trigger()
+assert runs == [1]
+assert not any(p.startswith('grid') for p in w.tree._items)   # the grid has its own dock
+assert all(it.treeWidget() is w.tree for it in w.tree._items.values())   # all rows shown
+w2 = Win(Viewer(_Structure(), offscreen=True, isolate='patch'), render_widget=QWidget())
+w2.Start()
+expanded = {{p: it.isExpanded() for p, it in w2.tree._items.items() if p.count('/') == 1 and it.childCount()}}
+assert expanded['properties/materials'] and not any(e for p, e in expanded.items() if p != 'properties/materials'), expanded
+from PySide6.QtWidgets import QTreeWidgetItem
+row = w.tree._items['properties/materials/patch']
+v.SetPrimitiveSelection(True)
+w.tree.Refresh()
+w.tree._OnExpanded(row)
+assert row.childCount() > 0
+v.SetPrimitiveSelection(False)
+w.tree.Refresh()
+assert row.childCount() == 0
+assert row.childIndicatorPolicy() == QTreeWidgetItem.ChildIndicatorPolicy.DontShowIndicator
+row.setSelected(True)
+assert v.GetHighlight() == ['patch'], v.GetHighlight()
+w.tree.clearSelection()   # e.g. a click on empty space in the tree
+assert v.GetHighlight() is None, v.GetHighlight()
+w.info.ShowItem(item)
+spin = w.item_editor.findChild(QSpinBox)
+assert spin.toolTip() == 'how many', spin.toolTip()
+spin.setValue(5)
+assert item.n == 5, item.n
+from CSXCAD.Viewer.GUI.Widgets import SliderField
+assert len(w.item_editor.findChildren(SliderField)) == 2   # rebuilt
+w.tree.Refresh()
+assert w.tree._items['results/field'].text(1) == 'n=5'
+w.info.clear()
+assert w.item_editor.item is None and w.dock_settings.widget() is w.item_editor
+import os, tempfile
+fn = os.path.join(tempfile.mkdtemp(), 'struct.xml')
+_Structure().Write2XML(fn)
+w3 = Win(Viewer(fn, offscreen=True), render_widget=QWidget())
+assert w3.windowTitle() == 'App - struct.xml', w3.windowTitle()
+os.remove(fn)
+w3.SaveXML()                      # to its file, no "Save as" dialog
+assert os.path.isfile(fn)
+other = _Structure()
+other.AddMetal('extra').AddBox([0, 0, 0], [1, 1, 1])
+other.Write2XML(fn)               # changed on disk
+w3.Reload()                       # reads the file again
+assert 'extra' in w3.viewer.GetPropertyNames(), w3.viewer.GetPropertyNames()
+# a simulation file: Save would drop its <FDTD>, so it asks for another file
+from unittest import mock
+import CSXCAD.Viewer.GUI.MainWindow as mw
+sim = os.path.join(os.path.dirname(fn), 'sim.xml')
+body = open(fn).read().split('?>', 1)[-1]
+with open(sim, 'w') as f:
+    f.write('<openEMS><FDTD NumberOfTimesteps="7"/>' + body + '</openEMS>')
+before = open(sim).read()
+w4 = Win(Viewer(sim, offscreen=True), render_widget=QWidget())
+with mock.patch.object(mw.QMessageBox, 'information') as info, \
+        mock.patch.object(mw.QFileDialog, 'getSaveFileName', return_value=('', '')) as ask:
+    w4.SaveXML()
+assert info.called and ask.called
+assert open(sim).read() == before
+# a write that fails says so
+os.chmod(fn, 0o444)
+with mock.patch.object(mw.QMessageBox, 'critical') as crit:
+    w3.SaveXML()
+os.chmod(fn, 0o644)
+assert crit.called or os.geteuid() == 0   # root writes anyway
+# reloading a half-written file keeps the shown structure and says why;
+# a missing one too
+names = w3.viewer.GetPropertyNames()
+good = open(fn).read()
+with open(fn, 'w') as f:
+    f.write(good[:len(good) // 2])
+with mock.patch.object(mw.QMessageBox, 'critical') as crit:
+    w3.Reload()
+assert crit.called and 'The shown structure is kept' in crit.call_args[0][2], crit.call_args
+assert w3.viewer.GetPropertyNames() == names
+os.remove(fn)
+with mock.patch.object(mw.QMessageBox, 'critical') as crit:
+    w3.Reload()
+assert crit.called and w3.viewer.GetPropertyNames() == names
+# a view that cannot be saved says so
+with mock.patch.object(mw.QMessageBox, 'critical') as crit, \
+        mock.patch.object(mw.QFileDialog, 'getSaveFileName', return_value=('/nonexistent/dir/v.json', '')):
+    w3.SaveView()
+assert crit.called
+print('ok')
+""".format(tests=os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_CONFIG_HOME=tmp)
+            # (a timeout: a modal dialog would wait forever)
+            out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=env, timeout=300)
+        self.assertEqual(out.stdout.strip(), 'ok', out.stderr)
+
+    def test_gui_all_actions(self):
+        # every action of the window runs, with its dialogs cancelled, without
+        # an exception in its slot or a dialog left waiting
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest('PySide6 not available')
+        import subprocess
+        import sys
+        code = """
+import os, sys, traceback
+sys.path.insert(0, {tests!r})
+os.chdir({tmp!r})
+from unittest import mock
+from test_Viewer import _Structure, _Figure
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QApplication, QWidget, QFileDialog, QMessageBox, QDialog, QColorDialog,
+                               QInputDialog, QMenu)
+app = QApplication([])
+from CSXCAD.Viewer import Viewer, ViewItem
+from CSXCAD.Viewer.GUI.MainWindow import MainWindow
+errors = []
+sys.excepthook = lambda t, v, tb: errors.append(''.join(traceback.format_exception(t, v, tb)))
+v = Viewer(_Structure(), offscreen=True)
+v.AddFigure(_Figure(), name='fig')
+v.AddItem(ViewItem('anim'), group='results').AddAnimation(4)
+w = MainWindow(v, render_widget=QWidget())
+w.show()
+w.Start()
+for name in ('getOpenFileName', 'getSaveFileName'):
+    mock.patch.object(QFileDialog, name, return_value=('', '')).start()
+mock.patch.object(QFileDialog, 'getExistingDirectory', return_value='').start()
+for name in ('information', 'warning', 'critical', 'question'):
+    mock.patch.object(QMessageBox, name, return_value=QMessageBox.StandardButton.Cancel).start()
+for obj, name, ret in ((QDialog, 'exec', 0), (QMessageBox, 'exec', 0), (QMessageBox, 'about', None),
+                       (QColorDialog, 'getColor', QColor()), (QMenu, 'exec', None),
+                       (QInputDialog, 'getInt', (0, False)), (QInputDialog, 'getDouble', (0, False)),
+                       (QInputDialog, 'getText', ('', False)), (QInputDialog, 'getItem', ('', False))):
+    mock.patch.object(obj, name, return_value=ret).start()
+left = []
+def close_modal():
+    m = QApplication.activeModalWidget()
+    if m is not None:
+        left.append(m.windowTitle())
+        m.close()
+guard = QTimer()
+guard.timeout.connect(close_modal)
+guard.start(200)
+names = [n for n in w._actions if n not in ('quit', 'close')]
+for n in names:
+    qa = w._actions[n][1]
+    before = len(errors)
+    qa.trigger()
+    app.processEvents()
+    if qa.isCheckable():
+        qa.trigger()
+        app.processEvents()
+    if len(errors) > before:
+        errors[-1] = n + ': ' + errors[-1]
+v.SetState(v.GetState())
+w.close()
+assert len(names) > 40, names
+assert not errors, errors
+assert not left, left
+print('ok')
+"""
+        with tempfile.TemporaryDirectory() as tmp:   # the config, and files actions write
+            code = code.format(tests=os.path.dirname(os.path.abspath(__file__)), tmp=tmp)
+            env = dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_CONFIG_HOME=tmp)
+            out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 universal_newlines=True, env=env, timeout=300)
+        self.assertEqual(out.stdout.strip().splitlines()[-1:], ['ok'], out.stderr[-3000:])
+
+    def test_import_prepares_qt(self):
+        # imported before matplotlib starts Qt: X11 (Wayland as fallback) and PySide6
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest('PySide6 not available')
+        import subprocess
+        import sys
+        env = {k: v for k, v in os.environ.items() if k not in ('QT_QPA_PLATFORM', 'QT_API')}
+        env['DISPLAY'] = ':0'
+        code = "import os, CSXCAD.Viewer; print(os.environ.get('QT_API'), os.environ.get('QT_QPA_PLATFORM'))"
+        out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=env)
+        expect = 'pyside6 ' + ('xcb;wayland' if sys.platform.startswith('linux') else 'None')
+        self.assertEqual(out.stdout.strip(), expect, out.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

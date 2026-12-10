@@ -232,7 +232,7 @@ setup(
   version=get_fallback_version(
       "pyproject.toml", "CSXCAD/__fallback_version__.py"
   ),
-  packages=["CSXCAD", "CSXCAD.Viewer"],
+  packages=["CSXCAD", "CSXCAD.Viewer", "CSXCAD.Viewer.GUI"],
   package_data={'CSXCAD': ['*.pxd', '*.pyi', 'py.typed'], 'CSXCAD.Viewer': ['icons/*']},
   # DO NOT add any new build-time dependency in setup_requires.
   # We should use pyproject.toml exclusively. The only item

@@ -69,6 +69,13 @@ there are unreleased changes. It becomes the next release entry.
   units, coloured solid or by a data array, e.g. openEMS's `PEC_dump.vtp`,
   and cut by the section plane like the structure (`ViewItem.CLIPPED`).
   `isolate` (and `focus`) take `'type:Metal'` for all properties of a type.
+- **Viewer GUI** (`pip install CSXCAD[gui]`, needs PySide6): toolbars and
+  menus for all viewer actions, a structure tree to show, hide, recolour and
+  change the render mode of properties, an info panel, item settings, grid
+  and section-plane controls and an animation bar. `Show(block=False)`
+  shares the Qt event loop with matplotlib, `CSXCAD.Viewer.Exec()` waits for
+  the windows; importing `CSXCAD.Viewer` before the first figure starts Qt on
+  X11 for both.
 - **Figures in the viewer:** `Viewer.AddFigure()` shows matplotlib figures
   next to the 3D view, in the GUI as tabs or side-by-side sub-windows
   (`window_mode`), with a tree row per curve to show or hide (a selected
@@ -84,6 +91,9 @@ there are unreleased changes. It becomes the next release entry.
   plotted, with the axis labels and scales; the output mode
   (`CSXCAD_VIEWER_OUTPUT`) writes them too. `ViewFigure.GetData()` gives them
   as a dict.
+- `CSXCAD.Viewer.GUI.ShowProgress()` shows a long computation of the script
+  (e.g. openEMS's NF2FF) as text and a progress bar in the status bar of the
+  open viewer windows, which handle their events meanwhile.
 
 ### Changed
 
