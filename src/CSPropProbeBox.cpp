@@ -71,10 +71,10 @@ bool CSPropProbeBox::Write2XML(TiXmlNode& root, bool parameterised, bool sparse)
 
 	prop->SetAttribute("Number",(int)uiNumber);
 	prop->SetAttribute("Type",ProbeType);
-	prop->SetDoubleAttribute("Weight",m_weight);
+	prop->SetAttribute("Weight", Double2String(m_weight).c_str());
 	prop->SetAttribute("NormDir",m_NormDir);
-	prop->SetDoubleAttribute("StartTime",startTime);
-	prop->SetDoubleAttribute("StopTime" ,stopTime );
+	prop->SetAttribute("StartTime", Double2String(startTime).c_str());
+	prop->SetAttribute("StopTime", Double2String(stopTime).c_str());
 
 	if (m_OverSampling>=0)
 		prop->SetAttribute("OverSampling", m_OverSampling);
@@ -106,9 +106,9 @@ bool CSPropProbeBox::Write2XML(TiXmlNode& root, bool parameterised, bool sparse)
 	if (m_ModeOrigin[0]!=0.0 || m_ModeOrigin[1]!=0.0 || m_ModeOrigin[2]!=0.0)
 	{
 		TiXmlElement MO("ModeOrigin");
-		MO.SetDoubleAttribute("X", m_ModeOrigin[0]);
-		MO.SetDoubleAttribute("Y", m_ModeOrigin[1]);
-		MO.SetDoubleAttribute("Z", m_ModeOrigin[2]);
+		MO.SetAttribute("X", Double2String(m_ModeOrigin[0]).c_str());
+		MO.SetAttribute("Y", Double2String(m_ModeOrigin[1]).c_str());
+		MO.SetAttribute("Z", Double2String(m_ModeOrigin[2]).c_str());
 		prop->InsertEndChild(MO);
 	}
 

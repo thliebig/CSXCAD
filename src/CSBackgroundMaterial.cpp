@@ -18,6 +18,7 @@
 #include "CSBackgroundMaterial.h"
 
 #include "tinyxml.h"
+#include "CSUseful.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <iostream>
@@ -83,10 +84,10 @@ bool CSBackgroundMaterial::Write2XML(TiXmlNode& root, bool parameterised, bool s
 	UNUSED(sparse);
 	TiXmlElement bg_elem("BackgroundMaterial");
 
-	bg_elem.SetDoubleAttribute("Epsilon", GetEpsilon());
-	bg_elem.SetDoubleAttribute("Mue", GetMue());
-	bg_elem.SetDoubleAttribute("Kappa", GetKappa());
-	bg_elem.SetDoubleAttribute("Sigma", GetSigma());
+	bg_elem.SetAttribute("Epsilon", Double2String(GetEpsilon()).c_str());
+	bg_elem.SetAttribute("Mue", Double2String(GetMue()).c_str());
+	bg_elem.SetAttribute("Kappa", Double2String(GetKappa()).c_str());
+	bg_elem.SetAttribute("Sigma", Double2String(GetSigma()).c_str());
 
 	root.InsertEndChild(bg_elem);
 

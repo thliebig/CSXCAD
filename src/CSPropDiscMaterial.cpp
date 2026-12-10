@@ -319,7 +319,7 @@ bool CSPropDiscMaterial::Write2XML(TiXmlNode& root, bool parameterised, bool spa
 	filename.SetAttribute("Type",m_FileType);
 	filename.SetAttribute("File",m_Filename.c_str());
 	filename.SetAttribute("UseDBBackground",(int)m_DB_Background);
-	filename.SetDoubleAttribute("Scale",m_Scale);
+	filename.SetAttribute("Scale", Double2String(m_Scale).c_str());
 
 	if (m_Transform)
 		m_Transform->Write2XML(prop);
