@@ -357,6 +357,17 @@ jobs:
           cd $GITHUB_WORKSPACE/CSXCAD/python/tests
           python3 -m unittest
 
+      - name: Type check the viewer's common calls in venv
+        if: matrix.os.viewer
+        # against the installed package, its annotations and those of vtk,
+        # PySide6 and matplotlib; mypy pinned, as in wheels.yml
+        run: |
+          source ~/venv/bin/activate
+          pip3 install mypy==2.4.1
+          mkdir -p /tmp/typing && cd /tmp/typing
+          cp $GITHUB_WORKSPACE/CSXCAD/python/tests/test_viewer_typing.py .
+          python3 -m mypy --strict test_viewer_typing.py
+
   macOS:
     name: "macOS (ARM, latest)"
 
