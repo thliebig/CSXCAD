@@ -57,6 +57,7 @@ there are unreleased changes. It becomes the next release entry.
   the lines in it.
 - Python: `SmoothMeshLines()` raises `TypeError` for an unknown keyword
   argument; it ignored it.
+- `CSXGeomPlot.m` works with paths that contain spaces.
 - A new property's edge colour defaults to black instead of its (random) fill
   colour, so edges stand out in a viewer. `SetColor()` still sets both.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
@@ -105,6 +106,8 @@ there are unreleased changes. It becomes the next release entry.
   coordinates, is no longer left behind in its property.
 - Python: `CSPrimPolyhedronReader` also recognises `.STL` and `.PLY` files in
   upper case.
+- `searchBinary.m` finds binaries on the `PATH`; it joined directory and name
+  without a separator.
 - `Write2XML()` wrote coordinates, frequencies and most other numbers with
   only 6 or 7 significant digits, so a structure read back from its XML
   could differ from the one written: e.g. a box placed exactly on mesh

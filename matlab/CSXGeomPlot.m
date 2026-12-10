@@ -35,7 +35,7 @@ else % assume windows
     AppCSXCAD_bin = searchBinary('AppCSXCAD.exe',[pathname filesep '..' filesep]);
 end
 
-command = [AppCSXCAD_bin ' --disableEdit ' args_string ' ' CSX_filename];
+command = ['"' AppCSXCAD_bin '" --disableEdit ' args_string ' "' CSX_filename '"'];
 disp( ['invoking AppCSXCAD, exit to continue script...'] );
 if isOctave()
     fflush(stdout);
