@@ -557,6 +557,51 @@ cdef class CSProperties:
         """
         self._ptr().SetVisibility(val)
 
+    def SetRenderMode(self, mode: str | None) -> None:
+        """
+        Set how a viewer draws the property. The mode is kept in the
+        attribute ``RenderMode``, so it is saved with the XML file.
+
+        Parameters
+        ----------
+        mode : str or None
+            ``'solid'``, ``'edges'`` or ``'solid+edges'``; None removes the
+            setting, so that the viewer's default applies.
+
+        Raises
+        ------
+        ValueError
+            If `mode` is none of these.
+
+        Examples
+        --------
+        >>> from CSXCAD import ContinuousStructure
+        >>> fr4 = ContinuousStructure().AddMaterial('FR4', epsilon=4.3)
+        >>> fr4.SetRenderMode('edges')
+        >>> fr4.GetRenderMode()
+        'edges'
+        """
+        if mode is None:
+            if self.ExistAttribute('RenderMode'):
+                self.RemoveAttribute('RenderMode')
+            return
+        if mode not in ('solid', 'edges', 'solid+edges'):
+            raise ValueError(f"SetRenderMode: unknown mode {mode!r}, use 'solid', 'edges', 'solid+edges' or None")
+        self.SetAttributeValue('RenderMode', mode)
+
+    def GetRenderMode(self) -> str | None:
+        """
+        Get how a viewer draws the property, see `SetRenderMode`.
+
+        Returns
+        -------
+        str or None
+            ``'solid'``, ``'edges'`` or ``'solid+edges'``, None if not set.
+        """
+        if not self.ExistAttribute('RenderMode'):
+            return None
+        return self.GetAttributeValue('RenderMode')
+
     def SetCoordInputType(self, int ctype) -> None:
         """
         Set the coordinate system of the weighting functions.
@@ -2286,6 +2331,51 @@ cdef class CSPropProbeBox(CSProperties):
         """
         return (<_CSPropProbeBox*>self._ptr()).GetOverSampling()
 
+    def SetStartTime(self, val: float) -> None:
+        """
+        Set the time the recording starts; what it means is up to the
+        solver.
+
+        Parameters
+        ----------
+        val : float
+            The start time, 0 by default.
+        """
+        (<_CSPropProbeBox*>self._ptr()).SetStartTime(val)
+
+    def GetStartTime(self) -> float:
+        """
+        Get the time the recording starts, see `SetStartTime`.
+
+        Returns
+        -------
+        float
+            The start time.
+        """
+        return (<_CSPropProbeBox*>self._ptr()).GetStartTime()
+
+    def SetStopTime(self, val: float) -> None:
+        """
+        Set the time the recording stops; what it means is up to the solver.
+
+        Parameters
+        ----------
+        val : float
+            The stop time, 0 by default.
+        """
+        (<_CSPropProbeBox*>self._ptr()).SetStopTime(val)
+
+    def GetStopTime(self) -> float:
+        """
+        Get the time the recording stops, see `SetStopTime`.
+
+        Returns
+        -------
+        float
+            The stop time.
+        """
+        return (<_CSPropProbeBox*>self._ptr()).GetStopTime()
+
     def SetNormalDir(self, val: int) -> None:
         """
         Set the normal direction, needed for a current probe whose box is
@@ -2687,6 +2777,28 @@ cdef class CSPropDumpBox(CSPropProbeBox):
         for n in range(3):
             val[n] = (<_CSPropDumpBox*>self._ptr()).GetSubSampling(n)
         return val
+
+    def SetMultiGridLevel(self, val: int) -> None:
+        """
+        Set the multi-grid level to dump; what it means is up to the solver.
+
+        Parameters
+        ----------
+        val : int
+            The level, 0 by default.
+        """
+        (<_CSPropDumpBox*>self._ptr()).SetMultiGridLevel(val)
+
+    def GetMultiGridLevel(self) -> int:
+        """
+        Get the multi-grid level to dump, see `SetMultiGridLevel`.
+
+        Returns
+        -------
+        int
+            The level.
+        """
+        return (<_CSPropDumpBox*>self._ptr()).GetMultiGridLevel()
 
 ###############################################################################
 cdef class CSPropDispersiveMaterial(CSPropMaterial):

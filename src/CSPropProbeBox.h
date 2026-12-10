@@ -60,12 +60,12 @@ public:
 	int GetProbeType() {return ProbeType;}
 
 	//! Set the probe start time
-	void SetStartTime(float value) {startTime=value;}
+	void SetStartTime(double value) {startTime=value;}
 	//! Get the probe start time
 	double GetStartTime() {return startTime;}
 
 	//! Set the probe stop time
-	void SetStopTime(float value) {stopTime=value;}
+	void SetStopTime(double value) {stopTime=value;}
 	//! Get the probe stop time
 	double GetStopTime() {return stopTime;}
 

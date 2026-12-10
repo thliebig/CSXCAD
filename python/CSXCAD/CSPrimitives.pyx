@@ -1884,6 +1884,75 @@ cdef class CSPrimPolyhedron(CSPrimitives):
         ptr = <_CSPrimPolyhedron*>self._ptr()
         return ptr.GetNumFaces()
 
+    def GetVertices(self) -> npt.NDArray[np.float64]:
+        """
+        Get all vertices at once, much faster than `GetVertex` for large
+        polyhedra.
+
+        Returns
+        -------
+        numpy.ndarray
+            The vertices, shape (N, 3), in drawing units.
+        """
+        ptr = <_CSPrimPolyhedron*>self._ptr()
+        cdef unsigned int N = ptr.GetNumVertices()
+        verts = np.empty((N, 3), dtype=np.float64)
+        cdef double[:, :] v = verts
+        cdef double* p
+        cdef unsigned int n
+        for n in range(N):
+            p = ptr.GetVertex(n)
+            v[n, 0] = p[0]
+            v[n, 1] = p[1]
+            v[n, 2] = p[2]
+        return verts
+
+    def GetFaces(self) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]:
+        """
+        Get all faces at once, much faster than `GetFace` for large
+        polyhedra. The layout is the one of a VTK cell array: face ``i`` is
+        ``connectivity[offsets[i]:offsets[i+1]]``.
+
+        Returns
+        -------
+        connectivity : numpy.ndarray
+            The vertex indices of all faces, one face after another.
+        offsets : numpy.ndarray
+            The start of each face in `connectivity`, plus its total length
+            (number of faces + 1 entries).
+        """
+        ptr = <_CSPrimPolyhedron*>self._ptr()
+        cdef unsigned int N = ptr.GetNumFaces()
+        offsets = np.zeros(N + 1, dtype=np.int64)
+        cdef long long[:] o = offsets
+        cdef vector[int] conn
+        cdef int* i_v
+        cdef unsigned int numVert, n, k
+        for n in range(N):
+            numVert = 0
+            i_v = ptr.GetFace(n, numVert)
+            for k in range(numVert):
+                conn.push_back(i_v[k])
+            o[n + 1] = o[n] + numVert
+        return np.array(conn, dtype=np.int64), offsets
+
+    def GetFacesValid(self) -> npt.NDArray[np.bool_]:
+        """
+        Check all faces at once, see `GetFaceValid`.
+
+        Returns
+        -------
+        numpy.ndarray
+            True for each valid face, shape (number of faces,).
+        """
+        ptr = <_CSPrimPolyhedron*>self._ptr()
+        cdef unsigned int N = ptr.GetNumFaces()
+        valid = np.zeros(N, dtype=np.bool_)
+        cdef unsigned int n
+        for n in range(N):
+            valid[n] = ptr.GetFaceValid(n)
+        return valid
+
 ###############################################################################
 cdef class CSPrimPolyhedronReader(CSPrimPolyhedron):
     """

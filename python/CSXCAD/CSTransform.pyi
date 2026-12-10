@@ -91,6 +91,28 @@ class CSTransform:
         numpy.ndarray
             The 4x4 matrix, applied to column vectors ``[x, y, z, 1]``.
         """
+    def GetTransformList(self) -> list[tuple[str, list[str]]]:
+        """
+        Get the operations one by one, in the order they were added, as
+        written to the XML; easier to read than the combined matrix.
+
+        Returns
+        -------
+        list of (str, list of str)
+            Per operation its XML name (``'Translate'``, ``'Rotate_X'``,
+            ``'Rotate_Origin'``, ``'Scale'``, ``'Matrix'``, ...) and its
+            arguments as strings, values or parameter expressions; angles
+            are in radians, as stored.
+
+        Examples
+        --------
+        >>> from CSXCAD.CSTransform import CSTransform
+        >>> tr = CSTransform()
+        >>> tr.Translate([1, 2.5, 0])
+        >>> tr.Scale(2)
+        >>> tr.GetTransformList()
+        [('Translate', ['1', '2.5', '0']), ('Scale', ['2'])]
+        """
     def AddTransform(self, transform: str, *args: Any, **kw: Any) -> None:
         """
         Add an operation by its name.

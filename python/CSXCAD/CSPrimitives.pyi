@@ -1212,6 +1212,39 @@ class CSPrimPolyhedron(CSPrimitives):
         int
             The number of faces.
         """
+    def GetVertices(self) -> npt.NDArray[np.float64]:
+        """
+        Get all vertices at once, much faster than `GetVertex` for large
+        polyhedra.
+
+        Returns
+        -------
+        numpy.ndarray
+            The vertices, shape (N, 3), in drawing units.
+        """
+    def GetFaces(self) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]:
+        """
+        Get all faces at once, much faster than `GetFace` for large
+        polyhedra. The layout is the one of a VTK cell array: face ``i`` is
+        ``connectivity[offsets[i]:offsets[i+1]]``.
+
+        Returns
+        -------
+        connectivity : numpy.ndarray
+            The vertex indices of all faces, one face after another.
+        offsets : numpy.ndarray
+            The start of each face in `connectivity`, plus its total length
+            (number of faces + 1 entries).
+        """
+    def GetFacesValid(self) -> npt.NDArray[np.bool_]:
+        """
+        Check all faces at once, see `GetFaceValid`.
+
+        Returns
+        -------
+        numpy.ndarray
+            True for each valid face, shape (number of faces,).
+        """
 
 
 class CSPrimMultiBox(CSPrimitives):

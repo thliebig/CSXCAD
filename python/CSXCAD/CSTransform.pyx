@@ -213,6 +213,33 @@ cdef class CSTransform:
 
         return mat
 
+    def GetTransformList(self) -> list[tuple[str, list[str]]]:
+        """
+        Get the operations one by one, in the order they were added, as
+        written to the XML; easier to read than the combined matrix.
+
+        Returns
+        -------
+        list of (str, list of str)
+            Per operation its XML name (``'Translate'``, ``'Rotate_X'``,
+            ``'Rotate_Origin'``, ``'Scale'``, ``'Matrix'``, ...) and its
+            arguments as strings, values or parameter expressions; angles
+            are in radians, as stored.
+
+        Examples
+        --------
+        >>> from CSXCAD.CSTransform import CSTransform
+        >>> tr = CSTransform()
+        >>> tr.Translate([1, 2.5, 0])
+        >>> tr.Scale(2)
+        >>> tr.GetTransformList()
+        [('Translate', ['1', '2.5', '0']), ('Scale', ['2'])]
+        """
+        cdef _CSTransform *ptr = self._ptr()
+        return [(ptr.GetTransformName(n).decode('UTF-8'),
+                 [a.decode('UTF-8') for a in ptr.GetTransformArguments(n)])
+                for n in range(ptr.GetNumberOfTransforms())]
+
     def AddTransform(self, transform: str, *args: Any, **kw: Any) -> None:
         """
         Add an operation by its name.

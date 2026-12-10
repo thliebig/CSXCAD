@@ -291,6 +291,39 @@ class CSProperties:
         val : bool
             True to show it.
         """
+    def SetRenderMode(self, mode: str | None) -> None:
+        """
+        Set how a viewer draws the property. The mode is kept in the
+        attribute ``RenderMode``, so it is saved with the XML file.
+
+        Parameters
+        ----------
+        mode : str or None
+            ``'solid'``, ``'edges'`` or ``'solid+edges'``; None removes the
+            setting, so that the viewer's default applies.
+
+        Raises
+        ------
+        ValueError
+            If `mode` is none of these.
+
+        Examples
+        --------
+        >>> from CSXCAD import ContinuousStructure
+        >>> fr4 = ContinuousStructure().AddMaterial('FR4', epsilon=4.3)
+        >>> fr4.SetRenderMode('edges')
+        >>> fr4.GetRenderMode()
+        'edges'
+        """
+    def GetRenderMode(self) -> str | None:
+        """
+        Get how a viewer draws the property, see `SetRenderMode`.
+
+        Returns
+        -------
+        str or None
+            ``'solid'``, ``'edges'`` or ``'solid+edges'``, None if not set.
+        """
     def SetCoordInputType(self, ctype: int) -> None:
         """
         Set the coordinate system of the weighting functions.
@@ -1590,6 +1623,43 @@ class CSPropProbeBox(CSProperties):
         int
             The factor, -1 if none is set.
         """
+    def SetStartTime(self, val: float) -> None:
+        """
+        Set the time the recording starts; what it means is up to the
+        solver.
+
+        Parameters
+        ----------
+        val : float
+            The start time, 0 by default.
+        """
+    def GetStartTime(self) -> float:
+        """
+        Get the time the recording starts, see `SetStartTime`.
+
+        Returns
+        -------
+        float
+            The start time.
+        """
+    def SetStopTime(self, val: float) -> None:
+        """
+        Set the time the recording stops; what it means is up to the solver.
+
+        Parameters
+        ----------
+        val : float
+            The stop time, 0 by default.
+        """
+    def GetStopTime(self) -> float:
+        """
+        Get the time the recording stops, see `SetStopTime`.
+
+        Returns
+        -------
+        float
+            The stop time.
+        """
     def SetNormalDir(self, val: int) -> None:
         """
         Set the normal direction, needed for a current probe whose box is
@@ -1894,6 +1964,24 @@ class CSPropDumpBox(CSPropProbeBox):
         -------
         numpy.ndarray
             The step per direction, shape (3,).
+        """
+    def SetMultiGridLevel(self, val: int) -> None:
+        """
+        Set the multi-grid level to dump; what it means is up to the solver.
+
+        Parameters
+        ----------
+        val : int
+            The level, 0 by default.
+        """
+    def GetMultiGridLevel(self) -> int:
+        """
+        Get the multi-grid level to dump, see `SetMultiGridLevel`.
+
+        Returns
+        -------
+        int
+            The level.
         """
 
 
