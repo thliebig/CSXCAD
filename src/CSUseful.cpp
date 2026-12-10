@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <sstream>
 #include <iostream>
+#include <locale>
 
 std::string ConvertInt(int number)
 {
@@ -94,26 +95,43 @@ std::vector<std::string> SplitString2Vector(std::string str, const char delimite
 }
 
 
+std::string Double2String(double val)
+{
+	// a decimal point whatever the locale, as String2Double() reads it
+	std::ostringstream out;
+	out.imbue(std::locale::classic());
+	out.precision(15);
+	out << val;
+	std::istringstream in(out.str());
+	in.imbue(std::locale::classic());
+	double back;
+	in >> back;
+	if (!in.fail() && (back==val))
+		return out.str();
+	// 17 significant digits always read back as the same double
+	out.str("");
+	out.precision(17);
+	out << val;
+	return out.str();
+}
+
 std::string CombineVector2String(std::vector<double> values, const char delimiter, int accurarcy)
 {
-	std::stringstream ss;
-	ss.precision( accurarcy );
-	for (size_t i=0;i<values.size();++i)
-	{
-		if (i>0) ss << delimiter;
-		ss<<values.at(i);
-	}
-	return ss.str();
+	return CombineArray2String(values.data(), (unsigned int)values.size(), delimiter, accurarcy);
 }
 
 std::string CombineArray2String(double* values, unsigned int numVal, const char delimiter, int accurarcy)
 {
 	std::stringstream ss;
+	ss.imbue(std::locale::classic());
 	ss.precision( accurarcy );
 	for (unsigned int i=0;i<numVal;++i)
 	{
 		if (i>0) ss << delimiter;
-		ss<<values[i];
+		if (accurarcy>=15)
+			ss << Double2String(values[i]);
+		else
+			ss << values[i];
 	}
 	return ss.str();
 }

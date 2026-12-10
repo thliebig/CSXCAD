@@ -132,6 +132,16 @@ there are unreleased changes. It becomes the next release entry.
   missing, cut off by a wrong bounding box.
 - `CSRectGrid::IncreaseResolution()` skipped the last direction of a mesh with
   a single line in another one, and ignored factors above 9.
+- `Write2XML()` wrote coordinates, frequencies and most other numbers with
+  only 6 or 7 significant digits, so a structure read back from its XML
+  could differ from the one written: e.g. a box placed exactly on mesh
+  lines moved off them. Every number now reads back as the same value; plain
+  numbers stay short (`0.1`).
+- `ReadFromXML()` read some numbers (the drawing unit, the background
+  material, probe weights and times) as 0 in a program whose locale uses a
+  decimal comma, e.g. a Qt application in a German locale. Numbers are now
+  read and written with a decimal point whatever the locale, also where the
+  `en_US.UTF-8` locale is not installed.
 
 ### Build
 

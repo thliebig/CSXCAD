@@ -319,9 +319,9 @@ bool CSPropExcitation::Write2XML(TiXmlNode& root, bool parameterised, bool spars
 	if (m_WeightOrigin[0]!=0.0 || m_WeightOrigin[1]!=0.0 || m_WeightOrigin[2]!=0.0)
 	{
 		TiXmlElement WO("WeightOrigin");
-		WO.SetDoubleAttribute("X", m_WeightOrigin[0]);
-		WO.SetDoubleAttribute("Y", m_WeightOrigin[1]);
-		WO.SetDoubleAttribute("Z", m_WeightOrigin[2]);
+		WO.SetAttribute("X", Double2String(m_WeightOrigin[0]).c_str());
+		WO.SetAttribute("Y", Double2String(m_WeightOrigin[1]).c_str());
+		WO.SetAttribute("Z", Double2String(m_WeightOrigin[2]).c_str());
 		prop->InsertEndChild(WO);
 	}
 
