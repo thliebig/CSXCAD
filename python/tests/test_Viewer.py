@@ -845,6 +845,174 @@ class TestViewerOutput(unittest.TestCase):
         event('LeftButtonReleaseEvent', 160, 150)
         self.assertNotEqual(v.GetCamera()['position'], cam['position'])
 
+    def test_export_animation(self):
+        # every available format writes one frame per tick
+        from CSXCAD.Viewer import Viewer
+        from CSXCAD.Viewer.Animation import ExportFormats
+        v = Viewer(_Structure(), offscreen=True, size=(160, 120))
+        v.AddItem('anim', None).AddAnimation(3, lambda step: v.SetBackground(('white', 'gray', 'black')[step]))
+        v.ExportAnimation(os.path.join(self.dir, 'frames'), 'png')
+        self.assertEqual(len(os.listdir(os.path.join(self.dir, 'frames'))), 3)
+        for fmt in set(ExportFormats()) - {'png'}:
+            fn = os.path.join(self.dir, 'anim.' + fmt)
+            v.ExportAnimation(fn, fmt, loops=2)
+            self.assertGreater(os.path.getsize(fn), 0, fmt)
+        if 'gif' in ExportFormats():
+            from PIL import Image
+            with Image.open(os.path.join(self.dir, 'anim.gif')) as im:
+                self.assertEqual(im.n_frames, 6)
+        # a failing step fails the export, rather than repeating the last frame
+        def step(n):
+            if n == 1:
+                raise RuntimeError('no data')
+        v.AddItem('broken', None).AddAnimation(3, step)
+        with self.assertRaisesRegex(RuntimeError, 'animation step 1 of "broken" failed'):
+            v.ExportAnimation(os.path.join(self.dir, 'frames2'), 'png')
+
+    def test_export_item(self):
+        # exporting items renders them elsewhere; the view stays intact
+        from vtkmodules.vtkFiltersSources import vtkSphereSource
+        from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
+        from CSXCAD.Viewer import Viewer, ViewItem
+        v = Viewer(_Structure(), offscreen=True, size=(200, 150), view='+z')
+        src = vtkSphereSource()
+        src.SetRadius(5)
+        m = vtkPolyDataMapper()
+        m.SetInputConnection(src.GetOutputPort())
+        a = vtkActor()
+        a.SetMapper(m)
+        v.AddItem(ViewItem('ball', a))
+        before = v.Capture()
+        fn = os.path.join(self.dir, 'scene.glb')
+        v.Export('glb', fn)
+        np.testing.assert_array_equal(v.Capture(), before)
+        with open(fn, 'rb') as f:
+            self.assertIn(b'"ball"', f.read())
+
+    def _EdgeFile(self, name, unit=None):
+        """ An x edge and a y edge as openEMS's PEC dump writes them (metres,
+        cell array direction), optionally with a LengthUnit. """
+        from vtkmodules.vtkCommonCore import vtkPoints, vtkUnsignedCharArray, vtkDoubleArray
+        from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+        from vtkmodules.vtkIOXML import vtkXMLPolyDataWriter
+        s = 1 if unit is None else 1 / unit
+        pts = vtkPoints()
+        for p in ((-0.02, 0, 0.0015), (0.02, 0, 0.0015), (0, -0.02, 0.0015), (0, 0.02, 0.0015)):
+            pts.InsertNextPoint(*(c * s for c in p))
+        lines = vtkCellArray()
+        direction = vtkUnsignedCharArray()
+        direction.SetName('direction')
+        for i in (0, 2):
+            lines.InsertNextCell(2)
+            lines.InsertCellPoint(i)
+            lines.InsertCellPoint(i + 1)
+            direction.InsertNextValue(i // 2)
+        pd = vtkPolyData()
+        pd.SetPoints(pts)
+        pd.SetLines(lines)
+        pd.GetCellData().AddArray(direction)
+        if unit is not None:
+            u = vtkDoubleArray()
+            u.SetName('LengthUnit')
+            u.InsertNextValue(unit)
+            pd.GetFieldData().AddArray(u)
+        fn = os.path.join(self.dir, name)
+        w = vtkXMLPolyDataWriter()
+        w.SetFileName(fn)
+        w.SetInputData(pd)
+        w.Write()
+        return fn
+
+    def test_file_follows_structure_unit(self):
+        # another structure with another drawing unit: the file item follows
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        item = v.AddFile(self._EdgeFile('edges.vtp'))
+        np.testing.assert_allclose(item.GetBounds()[:2], (-20, 20), atol=1e-6)   # mm
+        csx = _Structure()
+        csx.GetGrid().SetDeltaUnit(1e-2)
+        v.SetCSX(csx)
+        np.testing.assert_allclose(item.GetBounds()[:2], (-2, 2), atol=1e-6)     # cm
+        # without a mesh: no grid planes of the one before
+        self.assertTrue(v.GetGridPlaneInfo())
+        v.SetCSX(ContinuousStructure())
+        self.assertEqual(v.GetGridPlaneInfo(), {})
+
+    def test_export_scale_checked(self):
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        with self.assertRaisesRegex(ValueError, 'invalid scale .mm.: "m" .metres., "drawing"'):
+            v.Export('stl', os.path.join(self.dir, 'stl'), scale='mm')
+
+    def test_add_file(self):
+        # a VTK file in drawing units: metres by default, else its LengthUnit
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True, size=(200, 200), view='+z')
+        item = v.AddFile(self._EdgeFile('edges.vtp'), line_width=6)
+        self.assertEqual(item.GetPath(), 'files/edges.vtp')
+        np.testing.assert_allclose(item.GetBounds(), (-20, 20, -20, 20, 1.5, 1.5), atol=1e-6)
+        mm = v.AddFile(self._EdgeFile('mm.vtp', unit=1e-3))
+        np.testing.assert_allclose(mm.GetBounds(), item.GetBounds(), atol=1e-6)
+        raw = v.AddFile(self._EdgeFile('raw.vtp'), unit='drawing')
+        np.testing.assert_allclose(raw.GetBounds(), (-0.02, 0.02, -0.02, 0.02, 0.0015, 0.0015), atol=1e-9)
+        v.RemoveItem(mm)
+        v.RemoveItem(raw)
+        # visible on the sheet they lie on, coloured by direction like the axes
+        v.Isolate('type:metal')
+        self.assertEqual(v.GetIsolate(), ['patch'])
+        v.SetItemParameter('files/edges.vtp', 'color', 'blue')
+        v.SetVisible('files/edges.vtp', False)
+        img = v.Capture().astype(int)
+        rows, cols = np.nonzero((img[..., 0] > 150) & (img[..., 1] < 80) & (img[..., 2] < 80))
+        v.SetVisible('files/edges.vtp', True)
+        img = v.Capture().astype(int)
+        blue = (img[..., 2] > 150) & (img[..., 0] < 80) & (img[..., 1] < 80)
+        on_patch = blue[rows.min() + 5:rows.max() - 5, cols.min() + 5:cols.max() - 5]
+        self.assertGreater(on_patch.sum(), 100)
+        v.SetItemParameter('files/edges.vtp', 'color_by', 'direction')
+        img = v.Capture().astype(int)
+        red = (img[..., 0] > 150) & (img[..., 1] < 80) & (img[..., 2] < 80)
+        green = (img[..., 1] > 150) & (img[..., 0] < 80) & (img[..., 2] < 80)
+        rows, cols = np.nonzero(green)
+        self.assertGreater(green.sum(), 100)        # the y edge: a vertical line
+        self.assertLess(np.ptp(cols), 15)
+        self.assertGreater(np.ptp(rows), 60)
+        self.assertGreater(red.sum(), 100)          # the x edge
+        # cut by the section plane like the structure (results are not)
+        v.SetClip(normal='x', position=-5)
+        img = v.Capture().astype(int)
+        red_cut = (img[..., 0] > 150) & (img[..., 1] < 80) & (img[..., 2] < 80)
+        self.assertGreater(red_cut.sum(), 20)
+        self.assertLess(np.nonzero(red_cut)[1].max(), np.nonzero(red)[1].min() + 0.4 * np.ptp(np.nonzero(red)[1]))
+        green_cut = (img[..., 1] > 150) & (img[..., 0] < 80) & (img[..., 2] < 80)
+        self.assertEqual(green_cut.sum(), 0)        # the y edge at x=0 is cut away
+        v.SetClip(None)
+        self.assertEqual(item.GetValueText(None, None, 1), 'direction y')
+        with self.assertRaisesRegex(ValueError, 'one of solid, direction'):
+            item.SetParameter('color_by', 'speed')
+        d = v.Describe()['items']['files/edges.vtp']
+        self.assertEqual(d['settings']['color_by']['choices'], ['solid', 'direction'])
+        self.assertIn('files/edges.vtp (shown): 2 lines', v.Describe('text'))
+        # mistakes say what is valid
+        with self.assertRaisesRegex(ValueError, 'the extensions: .vtp, .vtu'):
+            v.AddFile(os.path.join(self.dir, 'edges.stl'))
+        with self.assertRaises(FileNotFoundError):
+            v.AddFile(os.path.join(self.dir, 'none.vtp'))
+        with self.assertRaises(KeyError) as cm:
+            v.Isolate('type:Wire')
+        self.assertEqual(cm.exception.args[0],
+                         'no property of type "Wire"; the types: DumpBox, Excitation, Material, Metal')
+
+    def test_vtp_round_trip(self):
+        # an exported property, added back as a file, covers the property
+        from CSXCAD.Viewer import Viewer
+        v = Viewer(_Structure(), offscreen=True)
+        v.Export('vtp', os.path.join(self.dir, 'vtp'))
+        item = v.AddFile(os.path.join(self.dir, 'vtp', 'patch.vtp'))
+        np.testing.assert_allclose(item.GetBounds(), v._scene.Entry('patch').GetBounds(), atol=1e-6)
+        item = v.AddFile(os.path.join(self.dir, 'vtp', 'patch.vtp'), unit='drawing')
+        np.testing.assert_allclose(item.GetBounds()[1], 10e-3, rtol=1e-6)   # the file is in metres
+
     def test_tight_fit(self):
         # the fit follows the geometry, not its bounding box, and keeps the
         # legend column free
@@ -1108,6 +1276,114 @@ class TestViewerOutput(unittest.TestCase):
                 self.assertFalse(a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and
                                  a[1] < b[1] + b[3] and b[1] < a[1] + a[3])
 
+    def test_export(self):
+        from vtkmodules.vtkIOGeometry import vtkSTLReader
+        from CSXCAD.Viewer.Export import ExportCSX
+        csx = _Structure()
+        res = ExportCSX(csx, 'stl', self.dir)
+        names = sorted(os.path.basename(f) for f in res['files'])
+        self.assertEqual(names, ['patch.stl', 'substrate.stl'])   # dumps hidden, port is a line
+        rd = vtkSTLReader()
+        rd.SetFileName(os.path.join(self.dir, 'substrate.stl'))
+        rd.Update()
+        np.testing.assert_allclose(rd.GetOutput().GetBounds(), (-0.025, 0.025, -0.025, 0.025, 0, 0.0015), atol=1e-7)
+        res = ExportCSX(csx, 'vtp', self.dir, include_hidden=True)
+        self.assertEqual(len(res['files']), 5)
+        fn = os.path.join(self.dir, 'scene.glb')
+        ExportCSX(csx, 'glb', fn)
+        with open(fn, 'rb') as f:
+            self.assertEqual(f.read(4), b'glTF')
+
+    def test_cli_and_output_mode(self):
+        from CSXCAD.Viewer import CLI, Viewer
+        fn = os.path.join(self.dir, 'struct.xml')
+        _Structure().Write2XML(fn)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(CLI.Main([fn, '--describe', 'json', '--export', 'stl', os.path.join(self.dir, 'stl')]), 0)
+        d = json.loads(out.getvalue())
+        self.assertEqual([p['name'] for p in d['properties']], ['substrate', 'patch', 'port', 'Et', 'Ht'])
+        self.assertEqual(d['properties'][1]['primitive_types'], ['Box', 'Cylinder'])
+        self.assertTrue(os.path.isfile(os.path.join(self.dir, 'stl', 'patch.stl')))
+
+        def run(*args):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = CLI.Main([fn] + list(args))
+            return code, out.getvalue(), err.getvalue()
+        # the view from single keys: JSON values, plain words as text
+        code, out, _ = run('--print-view', '--set', 'view=+z', '--set', 'elevation=-30',
+                           '--set', 'clip={"normal": "y", "position": 2}', '--set', 'labels=true')
+        st = json.loads(out)
+        self.assertEqual((code, st['clip'], st['labels']), (0, dict(normal='y', position=2.0, invert=False), True))
+        ref = Viewer(fn, view='+z', elevation=-30, clip=dict(normal='y', position=2), labels=True)
+        np.testing.assert_allclose(st['camera']['position'], ref.GetCamera()['position'])
+        # mistakes say what is valid
+        self.assertEqual(run('--set', 'render_mode=edgez', '--print-view')[:2], (1, ''))
+        self.assertIn('use one of', run('--set', 'render_mode=edgez', '--print-view')[2])
+        self.assertIn('valid keys:', run('--set', 'colour=red', '--print-view')[2])
+        self.assertEqual(run('--set', 'isolate=nothing', '--print-view')[2].strip(),
+                         'csxcad-view: unknown property "nothing"; the properties: substrate, patch, port, Et, Ht')
+        code, _, err = run('--set', 'visible={"properties/dump": false}', '--print-view')
+        self.assertEqual(code, 1)
+        self.assertIn('no tree path properties/dump; the paths:', err)
+        self.assertIn('properties/dumps', err)
+        # values of the wrong form: a message naming the form, no traceback
+        for kv in ('size=5', 'size=[1]', 'camera=5', 'camera={"position":[1,2]}', 'grid=5',
+                   'grid={"planes":{"z":5}}', 'grid={"opacity":"x"}', 'clip=5', 'clip={"normal":"w"}',
+                   'clip={"normal":[0,0,0]}', 'background=5', 'animation=5', 'legends=5', 'visible=5',
+                   'visible=["a"]', 'items=[1]', 'highlight=5', 'window_position=5', 'transparency=abc',
+                   'labels=no', 'mode_2d=abc', 'edge_color=blurple'):
+            with self.subTest(set=kv):
+                code, _, err = run('--set', kv, '--print-view')
+                self.assertEqual(code, 1, err)
+                self.assertRegex(err, r'^csxcad-view: invalid ')
+                self.assertNotIn('Traceback', err)
+        # a grid plane beyond the mesh
+        code, _, err = run('--set', 'grid={"planes":{"z":{"index":99}}}', '--print-view')
+        self.assertEqual(code, 1)
+        self.assertIn('grid plane z {"index": 99}: outside the mesh, index 0..', err)
+        # switches: false in any spelling, not anything that is not empty
+        code, out, err = run('--set', 'axes=False', '--set', 'disc_material=false', '--set', 'antialias=0',
+                             '--print-view')
+        st = json.loads(out)
+        self.assertEqual((code, st['axes'], st['disc_material'], st['antialias']), (0, False, False, False))
+        # VTK files next to the structure
+        edges = self._EdgeFile('edges.vtp')
+        self.assertIn('files/edges.vtp (shown): 2 lines', run('--file', edges, '--describe')[1])
+        code, _, err = run('--file', os.path.join(self.dir, 'none.vtp'), '--describe')
+        self.assertEqual((code, err.strip()), (1, 'csxcad-view: {}: no such file'.format(
+            os.path.join(self.dir, 'none.vtp'))))
+        # the text summary has the tree paths and primitive ids for the view keys
+        text = run('--describe')[1]
+        self.assertIn('patch [Metal] properties/materials/patch: 2 prim (0 Box, 1 Cylinder)', text)
+        self.assertIn('tree paths: grid, grid/x', text)
+        # every key is explained
+        from CSXCAD.Viewer.ViewState import DEFAULTS, KEY_HELP
+        self.assertEqual(set(KEY_HELP), set(DEFAULTS))
+        keys = CLI.KeyList()
+        self.assertTrue(all('  {} '.format(k) in keys for k in DEFAULTS if k != 'version'))
+        # python -m CSXCAD.Viewer is csxcad-view
+        import subprocess
+        import sys
+        out = subprocess.run([sys.executable, '-m', 'CSXCAD.Viewer', '--list-view-keys'], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True)
+        self.assertEqual(out.stdout.strip(), keys.strip(), out.stderr)
+
+        os.environ['CSXCAD_VIEWER_OUTPUT'] = os.path.join(self.dir, 'out')
+        v = Viewer(_Structure(), name='demo')
+        v.Show()
+        v.SetView('+z')
+        cam = v.GetCamera()
+        v.AddItem('nothing', None)
+        v.Show()
+        files = sorted(os.listdir(os.path.join(self.dir, 'out')))
+        self.assertEqual(files, ['demo_2_describe.json', 'demo_2_view.png', 'demo_2_views.png',
+                                 'demo_describe.json', 'demo_view.png', 'demo_views.png'])
+        self.assertEqual(v.GetCamera(), cam)
+        with open(os.path.join(self.dir, 'out', 'demo_2_describe.json')) as f:
+            self.assertIn('items/nothing', json.load(f)['items'])
+
     def test_wrong_value_not_stored(self):
         # a setter that refuses a value leaves the state as it was, so that
         # SetState(GetState()) still works
@@ -1122,6 +1398,28 @@ class TestViewerOutput(unittest.TestCase):
                 call()
         self.assertEqual(v.GetState(), before)
         v.SetState(v.GetState())
+
+    def test_no_display(self):
+        # a script on a server goes on, as with plt.show(); asking for the GUI
+        # or a window from the command line fails
+        from unittest import mock
+        from CSXCAD.Viewer import CLI, Core, Viewer
+        os.environ.pop('CSXCAD_VIEWER_OUTPUT', None)
+        fn = os.path.join(self.dir, 'm.xml')
+        _Structure().Write2XML(fn)
+        with mock.patch.object(Core, 'DisplayAvailable', return_value=False):
+            v = Viewer(_Structure(), offscreen=True)
+            with self.assertWarnsRegex(UserWarning, 'no usable display .* Show\\(\\) opens none'):
+                self.assertEqual(v.Show(), v.GetState())
+            with self.assertRaisesRegex(RuntimeError, 'no usable display'):
+                v.Show(gui=True)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(CLI.Main([fn]), 1)
+            self.assertIn('no usable display to open a window; the outputs (--png', err.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(CLI.Main([fn, '--describe']), 0)
+
 
 class TestViewerFigures(unittest.TestCase):
 
@@ -1327,6 +1625,36 @@ class TestViewerImport(unittest.TestCase):
                 'print(any(m.startswith(("vtk", "PySide6")) for m in sys.modules))')
         out = subprocess.run([sys.executable, '-c', code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(out.stdout.strip(), 'False', out.stderr)
+
+    def test_without_vtk(self):
+        # vtk is no dependency of CSXCAD: without it, the viewer and
+        # csxcad-view say what to install instead of failing on an import
+        import importlib.util
+        import sys
+        from unittest import mock
+        import CSXCAD.Viewer
+        from CSXCAD.Viewer import CLI
+        find_spec = importlib.util.find_spec
+
+        def hide_vtk(name, *args):
+            return None if name.split('.')[0] == 'vtkmodules' else find_spec(name, *args)
+        err = io.StringIO()
+        with mock.patch('importlib.util.find_spec', hide_vtk):
+            # the lazy exports need a module __getattr__, Python 3.7 or newer;
+            # the source build still supports 3.6 (AlmaLinux 8)
+            self.assertFalse(CSXCAD.Viewer.HaveViewer())
+            if sys.version_info >= (3, 7):
+                with self.assertRaisesRegex(ImportError, 'pip install vtk matplotlib PySide6-Essentials'):
+                    CSXCAD.Viewer.ViewItem
+                # Show and Viewer import (a script can check HaveViewer()),
+                # calling them says what to install
+                from CSXCAD.Viewer import Show, Viewer
+                for fn in (Show, Viewer):
+                    with self.assertRaisesRegex(ImportError, 'pip install vtk matplotlib PySide6-Essentials'):
+                        fn(None)
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(CLI.Main(['--help']), 1)
+        self.assertIn('csxcad-view: the CSXCAD viewer needs the Python packages vtk and matplotlib', err.getvalue())
 
     def test_items_render_without_viewer(self):
         # an item built before any Viewer exists (only ViewItem imported) gets

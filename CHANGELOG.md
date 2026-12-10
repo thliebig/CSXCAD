@@ -56,6 +56,19 @@ there are unreleased changes. It becomes the next release entry.
   `plt.show()` does. `HaveViewer()` tells whether vtk and matplotlib are
   there, for a script that also runs without them: `Viewer` and `Show`
   import without them and say what to install when called.
+- **`csxcad-view`** (also `python -m CSXCAD.Viewer`) opens a structure file,
+  or writes `--png`, `--views`, `--export` and `--describe` outputs without a
+  window. The view comes from a file (`--view`) or single keys
+  (`--set view=iso --set focus=port`); `--list-view-keys` explains every key
+  and `--print-view` prints the resulting view. Wrong keys, values and names
+  are reported with the valid ones. AppCSXCAD's options are accepted too.
+- **VTK files in the viewer:** `Viewer.AddFile()`, `csxcad-view --file` and
+  *File → Add VTK file...* show a `.vtp`/`.vtu`/`.vtr`/`.vts`/`.vti`/`.vtk`/
+  `.vtkhdf` file next to the structure, scaled from metres (or the file's
+  `LengthUnit` field data, which the VTP export now writes) into drawing
+  units, coloured solid or by a data array, e.g. openEMS's `PEC_dump.vtp`,
+  and cut by the section plane like the structure (`ViewItem.CLIPPED`).
+  `isolate` (and `focus`) take `'type:Metal'` for all properties of a type.
 - **Figures in the viewer:** `Viewer.AddFigure()` shows matplotlib figures
   next to the 3D view, in the GUI as tabs or side-by-side sub-windows
   (`window_mode`), with a tree row per curve to show or hide (a selected

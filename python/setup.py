@@ -254,6 +254,9 @@ setup(
     # LGPLv3 (https://pypi.org/project/PySide6/)
     'gui': ['vtk', 'matplotlib', 'PySide6-Essentials'],
   },
+  entry_points={
+    'console_scripts': ['csxcad-view = CSXCAD.Viewer.CLI:Main'],
+  },
   ext_modules=extensions,
   **get_license()
 )
