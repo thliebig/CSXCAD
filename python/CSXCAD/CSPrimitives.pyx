@@ -122,7 +122,9 @@ cdef class CSPrimitives:
         ValueError
             For an unknown type.
         NotImplementedError
-            For ``USERDEFINED``.
+            For ``USERDEFINED``, unless `no_init` is set: an existing
+            user-defined primitive (e.g. read from XML) is wrapped by the
+            base class.
         """
         if no_init and len(kw)!=0:
             raise ValueError('fromType: a primitive created with no_init=True takes no other keywords')
@@ -154,7 +156,11 @@ cdef class CSPrimitives:
         elif prim_type == WIRE:
             prim = CSPrimWire(pset, prop, no_init=no_init, **kw)
         elif prim_type == USERDEFINED:
-            raise NotImplementedError('Primitive type "USERDEFINED" not yet implemented!')
+            if not no_init:
+                raise NotImplementedError('Primitive type "USERDEFINED" not yet implemented!')
+            # wrap an existing one (e.g. read from XML) with the generic base
+            # class, so that iterating over all primitives does not fail
+            prim = CSPrimitives(pset, prop, no_init=True)
         elif prim_type == POLYHEDRONREADER:
             prim = CSPrimPolyhedronReader(pset, prop, no_init=no_init, **kw)
         else:

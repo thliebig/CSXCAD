@@ -511,13 +511,32 @@ bool ContinuousStructure::Write2XML(std::string file, bool parameterised, bool s
 	return doc.SaveFile();
 }
 
+// the element with the given name below node nearest to it: the direct
+// children first, then theirs (in document order on each level)
+static TiXmlNode* FindFirstNode(TiXmlNode* node, const char* name)
+{
+	for (TiXmlNode* child=node->FirstChild(); child!=NULL; child=child->NextSibling())
+		if (child->ToElement()!=NULL && strcmp(child->Value(),name)==0)
+			return child;
+	for (TiXmlNode* child=node->FirstChild(); child!=NULL; child=child->NextSibling())
+	{
+		if (child->ToElement()==NULL)
+			continue;
+		TiXmlNode* found = FindFirstNode(child, name);
+		if (found)
+			return found;
+	}
+	return NULL;
+}
+
 const char* ContinuousStructure::ReadFromXML(TiXmlNode* rootNode)
 {
 	// numbers have a decimal point, whatever the locale of the program (e.g. a Qt
 	// application sets the user's); the XML is written in this locale, too
 	setlocale(LC_NUMERIC, "C");
 	clear();
-	TiXmlNode* root = rootNode->FirstChild("ContinuousStructure");
+	// the structure may be embedded at any depth of a larger document
+	TiXmlNode* root = FindFirstNode(rootNode, "ContinuousStructure");
 	if (root==NULL) { ErrString.append("Error: No ContinuousStructure found!!!\n"); return ErrString.c_str();}
 
 	TiXmlElement* rootElem = root->ToElement();

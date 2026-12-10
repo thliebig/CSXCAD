@@ -94,7 +94,9 @@ class CSPrimitives:
         ValueError
             For an unknown type.
         NotImplementedError
-            For ``USERDEFINED``.
+            For ``USERDEFINED``, unless `no_init` is set: an existing
+            user-defined primitive (e.g. read from XML) is wrapped by the
+            base class.
         """
     def GetCopy(self, prop: CSProperties | None = None) -> CSPrimitives:
         """

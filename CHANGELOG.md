@@ -29,6 +29,9 @@ there are unreleased changes. It becomes the next release entry.
 - `CSPropDiscMaterial::GetPolyDataModel()` returns the discrete-material
   surface as plain point and quad arrays, in structure coordinates or in the
   mesh coordinates of the data file, and as numpy arrays in Python.
+- `ReadFromXML()` finds the `ContinuousStructure` element anywhere in the
+  document, not only directly below the root, so files that embed a structure
+  load directly.
 
 ### Changed
 
@@ -79,6 +82,8 @@ there are unreleased changes. It becomes the next release entry.
 
 ### Fixed
 
+- Python: `GetAllPrimitives()` no longer fails on a user-defined primitive
+  read from XML.
 - A broken PLY file for a polyhedron could crash or give wrong faces; it now
   fails, and the message says what is wrong. ASCII STL files with upper-case
   keywords, facets of more than three corners, or no `endsolid` now load.
