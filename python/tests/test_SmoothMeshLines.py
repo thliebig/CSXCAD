@@ -88,6 +88,20 @@ class Test_SmoothMeshLines(unittest.TestCase):
                     msg='mesh not uniform: max={:.6g}, min={:.6g}'.format(np.max(dl), np.min(dl))
                 )
 
+    def test_max_res_plus_eps_cells_are_kept(self):
+        # The same glitch in two more places. With a second gap still to fill,
+        # the max_res+eps spacings of the first gap must not be split. And a gap
+        # of 3*max_res+eps (0.4-0.1) is three cells, not four.
+        for lines, cells in [([0.0, 10.0, 25.0], 250), ([0.1, 0.4], 3)]:
+            with self.subTest(lines=lines):
+                dl = np.diff(SmoothMeshLines(lines, max_res=0.1))
+                self.assertEqual(len(dl), cells)
+                self.assertLessEqual(np.max(dl), 0.1 * (1 + 1e-9))
+                self.assertTrue(
+                    np.allclose(dl, dl[0], rtol=1e-9),
+                    msg='mesh not uniform: max={:.6g}, min={:.6g}'.format(np.max(dl), np.min(dl))
+                )
+
 
 class Test_CSRectGrid_Smooth(unittest.TestCase):
     def test_smooth_mesh_lines(self):

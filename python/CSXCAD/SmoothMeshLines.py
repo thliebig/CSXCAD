@@ -65,7 +65,7 @@ def SmoothRange(start, stop, start_res, stop_res, max_res, ratio):
 
     # very large range and easy start/stop res
     if start_res>=(max_res/ratio) and stop_res>=(max_res/ratio):
-        N = np.ceil(rng/max_res).astype('int')
+        N = np.ceil(rng / (max_res * (1 + 1e-10))).astype('int')
         tmp = np.linspace(start, stop, N+1)
         return np.append(np.append(start, tmp[1:-1]), stop)
 
@@ -285,9 +285,10 @@ def SmoothMeshLines(lines: 'Lines', max_res: float, ratio: float = 1.5, check_sy
 
     dl = np.diff(out_l)
 
-    while len(np.where(dl > max_res * (1 + 1e-10))[0]) > 0:
+    tol_res = max_res * (1 + 1e-10)
+    while np.any(dl > tol_res):
         N = len(out_l)
-        dl[dl<=max_res] = np.max(dl)*2
+        dl[dl <= tol_res] = np.max(dl)*2
         idx = np.argmin(dl)
         dl = np.diff(out_l)
         if idx>0:

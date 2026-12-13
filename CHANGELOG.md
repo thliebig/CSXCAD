@@ -90,6 +90,10 @@ there are unreleased changes. It becomes the next release entry.
   coordinates, is no longer left behind in its property.
 - Python: `CSPrimPolyhedronReader` also recognises `.STL` and `.PLY` files in
   upper case.
+- Python: `SmoothMeshLines()` no longer splits cells that exceed `max_res` only
+  by a rounding error: `SmoothMeshLines([0, 10, 25], 0.1)` gave 294 cells, not
+  250, and `SmoothMeshLines([0.1, 0.4], 0.1)` gave 4, not 3. Meshes that had
+  such cells get fewer lines.
 
 ### Build
 
