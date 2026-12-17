@@ -18,6 +18,7 @@
 #include <sstream>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include "tinyxml.h"
 #include "stdint.h"
 
@@ -25,6 +26,13 @@
 #include "CSProperties.h"
 #include "CSFunctionParser.h"
 #include "CSUseful.h"
+
+namespace
+{
+// fparser evaluates on a stack in the parser's data, which copies of a parser share: one evaluation at a
+// time, for all user-defined primitives
+std::mutex eval_mutex;
+}
 
 CSPrimUserDefined::CSPrimUserDefined(unsigned int ID, ParameterSet* paraSet, CSProperties* prop) : CSPrimitives(ID,paraSet,prop)
 {
@@ -134,7 +142,11 @@ bool CSPrimUserDefined::IsInside(const double* Coord, double /*tol*/)
 	}
 	double dValue=0;
 
-	if (fParse->GetParseErrorType()==FunctionParser::FP_NO_ERROR) dValue=fParse->Eval(vars);
+	if (fParse->GetParseErrorType()==FunctionParser::FP_NO_ERROR)
+	{
+		std::lock_guard<std::mutex> lock(eval_mutex);
+		dValue=fParse->Eval(vars);
+	}
 	else dValue=0;
 	delete[] vars;vars=NULL;
 

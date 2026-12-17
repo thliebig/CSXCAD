@@ -86,6 +86,8 @@ there are unreleased changes. It becomes the next release entry.
   coordinates (`CoordSystem=1`) were tested as if the mesh were Cartesian,
   so the geometry came out wrong; the XML they wrote, and with it a file read
   back, was right.
+- A user-defined primitive tested from several threads at once could give
+  wrong results.
 - Python: a primitive whose arguments are rejected, e.g. `AddBox()` with two
   coordinates, is no longer left behind in its property.
 - Python: `CSPrimPolyhedronReader` also recognises `.STL` and `.PLY` files in
