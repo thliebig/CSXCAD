@@ -480,11 +480,9 @@ bool CSPrimPolyhedron::BuildTree()
 	}
 	if (P.tri.empty())
 	{
-		m_Dimension = 0;
-		m_BoundBoxValid = true;
+		CalcBoundBox();
 		return true;
 	}
-	m_Dimension = 3;
 
 	// the edges between faces, by the points' coordinates (points may be given twice):
 	// closed if every edge has an even number of faces, oriented if they pass it
@@ -549,8 +547,8 @@ bool CSPrimPolyhedron::BuildTree()
 
 	P.Build();
 
-	//update local bounding box
-	GetBoundBox(m_BoundBox);
+	//update local bounding box, and the dimension: a body if closed
+	CalcBoundBox();
 	double diag[3] = {m_BoundBox[1]-m_BoundBox[0], m_BoundBox[3]-m_BoundBox[2], m_BoundBox[5]-m_BoundBox[4]};
 	P.size = std::sqrt(Dot(diag,diag));
 	return true;
@@ -567,35 +565,41 @@ int* CSPrimPolyhedron::GetFace(unsigned int n, unsigned int &numVertices)
 	return NULL;
 }
 
-bool CSPrimPolyhedron::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimPolyhedron::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
-	m_BoundBox_CoordSys=CARTESIAN;
+	m_BoundBox_CoordSys = CARTESIAN;
+	// a closed surface is a body, an open one a surface; known after BuildTree()
+	m_Dimension = d_ptr->tri.empty() ? 0 : (d_ptr->closed ? 3 : 2);
+	m_BoundBoxValid = true;
 
 	if (m_Vertices.size()==0)
-		return true;
+	{
+		for (int n=0;n<6;++n)
+			m_BoundBox[n] = 0;
+		return;
+	}
 
-	dBoundBox[0]=dBoundBox[1]=(double)m_Vertices.at(0).coord[0];
-	dBoundBox[2]=dBoundBox[3]=(double)m_Vertices.at(0).coord[1];
-	dBoundBox[4]=dBoundBox[5]=(double)m_Vertices.at(0).coord[2];
+	m_BoundBox[0]=m_BoundBox[1]=(double)m_Vertices.at(0).coord[0];
+	m_BoundBox[2]=m_BoundBox[3]=(double)m_Vertices.at(0).coord[1];
+	m_BoundBox[4]=m_BoundBox[5]=(double)m_Vertices.at(0).coord[2];
 
 	for (size_t n=0;n<m_Vertices.size();++n)
 	{
-		dBoundBox[0]=std::min(dBoundBox[0],(double)m_Vertices.at(n).coord[0]);
-		dBoundBox[2]=std::min(dBoundBox[2],(double)m_Vertices.at(n).coord[1]);
-		dBoundBox[4]=std::min(dBoundBox[4],(double)m_Vertices.at(n).coord[2]);
-		dBoundBox[1]=std::max(dBoundBox[1],(double)m_Vertices.at(n).coord[0]);
-		dBoundBox[3]=std::max(dBoundBox[3],(double)m_Vertices.at(n).coord[1]);
-		dBoundBox[5]=std::max(dBoundBox[5],(double)m_Vertices.at(n).coord[2]);
+		m_BoundBox[0]=std::min(m_BoundBox[0],(double)m_Vertices.at(n).coord[0]);
+		m_BoundBox[2]=std::min(m_BoundBox[2],(double)m_Vertices.at(n).coord[1]);
+		m_BoundBox[4]=std::min(m_BoundBox[4],(double)m_Vertices.at(n).coord[2]);
+		m_BoundBox[1]=std::max(m_BoundBox[1],(double)m_Vertices.at(n).coord[0]);
+		m_BoundBox[3]=std::max(m_BoundBox[3],(double)m_Vertices.at(n).coord[1]);
+		m_BoundBox[5]=std::max(m_BoundBox[5],(double)m_Vertices.at(n).coord[2]);
 	}
-	return true;
 }
 
 bool CSPrimPolyhedron::IsInside(const double* Coord, double tol)
 {
 	if (m_Dimension<0)
 		this->Update();
-	if (m_Dimension<3)
+	// also an open surface (dimension 2): the majority of rays decides
+	if (d_ptr->tri.empty())
 		return false;
 	double pos[3];
 	//transform incoming coordinates into cartesian coords
@@ -633,9 +637,8 @@ bool CSPrimPolyhedron::IsInside(const double* Coord, double tol)
 
 bool CSPrimPolyhedron::Update(std::string *ErrStr)
 {
+	// also stores the bounding box and the dimension
 	BuildTree();
-	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
 	return CSPrimitives::Update(ErrStr);
 }
 

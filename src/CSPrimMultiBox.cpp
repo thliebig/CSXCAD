@@ -139,11 +139,21 @@ void CSPrimMultiBox::ClearOverlap()
 	vCoords.resize(new_size);
 }
 
-bool CSPrimMultiBox::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimMultiBox::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
-	for (int n=0;n<6;++n) dBoundBox[n] = 0;
-	//Update();
+	for (int n=0;n<6;++n) m_BoundBox[n] = 0;
+	// the dimension of the largest box, not of the box around all of them; an angle only counts
+	// away from the axis
+	m_Dimension = 0;
+	for (unsigned int i=0;i<vCoords.size()/6;++i)
+	{
+		int box_dim = 0;
+		bool on_axis = (m_MeshType==CYLINDRICAL) && (std::max(vCoords.at(6*i)->GetValue(), vCoords.at(6*i+1)->GetValue())<=0);
+		for (unsigned int n=0;n<3;++n)
+			if ((vCoords.at(6*i+2*n)->GetValue()!=vCoords.at(6*i+2*n+1)->GetValue()) && !(on_axis && (n==1)))
+				++box_dim;
+		m_Dimension = std::max(m_Dimension, box_dim);
+	}
 	for (unsigned int i=0;i<vCoords.size()/6;++i)
 	{
 		for (unsigned int n=0;n<3;++n)
@@ -152,13 +162,13 @@ bool CSPrimMultiBox::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 			{
 				if (i==0)
 				{
-					dBoundBox[2*n]=vCoords.at(6*i+2*n)->GetValue();
-					dBoundBox[2*n+1]=vCoords.at(6*i+2*n+1)->GetValue();
+					m_BoundBox[2*n]=vCoords.at(6*i+2*n)->GetValue();
+					m_BoundBox[2*n+1]=vCoords.at(6*i+2*n+1)->GetValue();
 				}
 				else
 				{
-					if (vCoords.at(6*i+2*n)->GetValue()<dBoundBox[2*n]) dBoundBox[2*n]=vCoords.at(6*i+2*n)->GetValue();
-					if (vCoords.at(6*i+2*n+1)->GetValue()>dBoundBox[2*n+1]) dBoundBox[2*n+1]=vCoords.at(6*i+2*n+1)->GetValue();
+					if (vCoords.at(6*i+2*n)->GetValue()<m_BoundBox[2*n]) m_BoundBox[2*n]=vCoords.at(6*i+2*n)->GetValue();
+					if (vCoords.at(6*i+2*n+1)->GetValue()>m_BoundBox[2*n+1]) m_BoundBox[2*n+1]=vCoords.at(6*i+2*n+1)->GetValue();
 				}
 
 			}
@@ -166,25 +176,19 @@ bool CSPrimMultiBox::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 			{
 				if (i==0)
 				{
-					dBoundBox[2*n]=vCoords.at(6*i+2*n+1)->GetValue();
-					dBoundBox[2*n+1]=vCoords.at(6*i+2*n)->GetValue();
+					m_BoundBox[2*n]=vCoords.at(6*i+2*n+1)->GetValue();
+					m_BoundBox[2*n+1]=vCoords.at(6*i+2*n)->GetValue();
 				}
 				else
 				{
-					if (vCoords.at(6*i+2*n+1)->GetValue()<dBoundBox[2*n]) dBoundBox[2*n]=vCoords.at(6*i+2*n+1)->GetValue();
-					if (vCoords.at(6*i+2*n)->GetValue()>dBoundBox[2*n+1]) dBoundBox[2*n+1]=vCoords.at(6*i+2*n)->GetValue();
+					if (vCoords.at(6*i+2*n+1)->GetValue()<m_BoundBox[2*n]) m_BoundBox[2*n]=vCoords.at(6*i+2*n+1)->GetValue();
+					if (vCoords.at(6*i+2*n)->GetValue()>m_BoundBox[2*n+1]) m_BoundBox[2*n+1]=vCoords.at(6*i+2*n)->GetValue();
 				}
 			}
 		}
 	}
-	m_Dimension=0;
 	m_BoundBox_CoordSys = m_MeshType;
-	for (int n=0;n<3;++n)
-	{
-		if (dBoundBox[2*n]!=dBoundBox[2*n+1])
-			++m_Dimension;
-	}
-	return false;
+	m_BoundBoxValid = false;
 }
 
 bool CSPrimMultiBox::IsInside(const double* Coord, double tol)
@@ -227,7 +231,7 @@ bool CSPrimMultiBox::Update(std::string *ErrStr)
 		}
 	}
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 	return bOK;
 }
 

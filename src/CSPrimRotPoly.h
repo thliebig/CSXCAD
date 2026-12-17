@@ -52,6 +52,7 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	virtual void CalcBoundBox();
 	//start-stop angle
 	ParameterScalar StartStopAngle[2];
 	//sorted and pre evaluated angles

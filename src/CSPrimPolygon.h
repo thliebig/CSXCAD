@@ -59,7 +59,6 @@ public:
 	double GetElevation() {return Elevation.GetValue();}
 	ParameterScalar* GetElevationPS() {return &Elevation;}
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	virtual bool Update(std::string *ErrStr=NULL);
@@ -67,6 +66,11 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	virtual void CalcBoundBox();
+	//! the dimension of the points: 2 if they span an area, 1 for a line, 0 for a point or none
+	int PointsDimension() const;
+	//! \a x, \a y (along (norm+1)%3 and (norm+2)%3) inside the polygon, or within \a tol of its edges
+	bool IsInsidePolygon(double x, double y, double tol) const;
 	///Vector describing the polygon, x1,y1,x2,y2 ... xn,yn
 	std::vector<ParameterScalar> vCoords;
 	///The polygon plane normal direction

@@ -49,7 +49,6 @@ public:
 
 	void ClearOverlap();
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	unsigned int GetQtyBoxes();
@@ -59,6 +58,7 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	virtual void CalcBoundBox();
 	std::vector<ParameterScalar*> vCoords;
 };
 

@@ -53,7 +53,6 @@ public:
 	double GetRadius() {return psRadius.GetValue();}
 	ParameterScalar* GetRadiusPS() {return &psRadius;}
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	virtual bool Update(std::string *ErrStr=NULL);
@@ -63,7 +62,8 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	virtual void CalcBoundBox();
 	ParameterCoord m_AxisCoords[2];
 	ParameterScalar psRadius;
-	virtual double GetBBRadius() {return psRadius.GetValue();} // Get the radius for the bounding box calculation
+	virtual double GetBBRadius() const {return psRadius.GetValue();} // Get the radius for the bounding box calculation
 };

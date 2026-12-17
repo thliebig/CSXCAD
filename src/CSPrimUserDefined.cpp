@@ -83,15 +83,17 @@ void CSPrimUserDefined::SetFunction(const char* func)
 	stFunction = std::string(func);
 }
 
-bool CSPrimUserDefined::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimUserDefined::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
 	//this type has no simple bound box
 	double max=std::numeric_limits<double>::max();
-	dBoundBox[0]=dBoundBox[2]=dBoundBox[4]=-max;
-	dBoundBox[1]=dBoundBox[3]=dBoundBox[5]=max;
+	m_BoundBox[0]=m_BoundBox[2]=m_BoundBox[4]=-max;
+	m_BoundBox[1]=m_BoundBox[3]=m_BoundBox[5]=max;
+	m_BoundBox_CoordSys = UNDEFINED_CS;
+	// a function of the position: a body
+	m_Dimension = 3;
 	bool accurate=false;
-	return accurate;
+	m_BoundBoxValid = accurate;
 }
 
 bool CSPrimUserDefined::IsInside(const double* Coord, double /*tol*/)
@@ -214,7 +216,7 @@ bool CSPrimUserDefined::Update(std::string *ErrStr)
 	}
 
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 
 	return bOK;
 }

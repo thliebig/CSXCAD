@@ -50,6 +50,14 @@ CSPrimCylindricalShell::~CSPrimCylindricalShell()
 {
 }
 
+void CSPrimCylindricalShell::CalcBoundBox()
+{
+	CSPrimCylinder::CalcBoundBox();
+	// without a width only the wall at the radius: one dimension less than the cylinder in it
+	if ((psShellWidth.GetValue()<=0) && (psRadius.GetValue()>0))
+		--m_Dimension;
+}
+
 bool CSPrimCylindricalShell::IsInside(const double* Coord, double tol)
 {
 	if (Coord==NULL) return false;
@@ -86,7 +94,7 @@ bool CSPrimCylindricalShell::IsInside(const double* Coord, double tol)
 bool CSPrimCylindricalShell::Update(std::string *ErrStr)
 {
 	int EC=0;
-	bool bOK=CSPrimCylinder::Update(ErrStr);
+	bool bOK=true;
 
 	EC=psShellWidth.Evaluate();
 	if (EC!=ParameterScalar::PS_NO_ERROR) bOK=false;
@@ -99,8 +107,9 @@ bool CSPrimCylindricalShell::Update(std::string *ErrStr)
 		PSErrorCode2Msg(EC,ErrStr);
 	}
 
-	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	// last, as it stores the bounding box, which needs the width too
+	if (!CSPrimCylinder::Update(ErrStr))
+		bOK=false;
 
 	return bOK;
 }

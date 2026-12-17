@@ -63,19 +63,18 @@ void CSPrimWire::SetWireRadius(const char* val)
 	wireRadius.SetValue(val);
 }
 
-bool CSPrimWire::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimWire::CalcBoundBox()
 {
-	bool accurate;
-	accurate = CSPrimCurve::GetBoundBox(dBoundBox,PreserveOrientation);
+	CSPrimCurve::CalcBoundBox();
 	double rad = wireRadius.GetValue();
 	for (int n=0;n<3;++n)
 	{
-		dBoundBox[2*n]-=rad;
-		dBoundBox[2*n+1]+=rad;
+		m_BoundBox[2*n]-=rad;
+		m_BoundBox[2*n+1]+=rad;
 	}
-	if (rad>0)
-		m_Dimension+=2;
-	return accurate;
+	// with a radius a body, also around a single point
+	if ((rad>0) && !points.empty())
+		m_Dimension = 3;
 }
 
 bool CSPrimWire::IsInside(const double* Coord, double tol)
@@ -128,7 +127,7 @@ bool CSPrimWire::IsInside(const double* Coord, double tol)
 bool CSPrimWire::Update(std::string *ErrStr)
 {
 	int EC=0;
-	bool bOK=CSPrimCurve::Update(ErrStr);
+	bool bOK=true;
 
 	EC=wireRadius.Evaluate();
 	if (EC!=ParameterScalar::PS_NO_ERROR) bOK=false;
@@ -140,8 +139,9 @@ bool CSPrimWire::Update(std::string *ErrStr)
 		ErrStr->append(stream.str());
 		PSErrorCode2Msg(EC,ErrStr);
 	}
-	//update local bounding box used to speedup IsInside()
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	// last, as it stores the bounding box, which needs the radius too
+	if (!CSPrimCurve::Update(ErrStr))
+		bOK=false;
 	return bOK;
 }
 

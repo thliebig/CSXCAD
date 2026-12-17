@@ -106,14 +106,12 @@ void CSPrimCylinder::SetRadius(const char* val)
 	psRadius.SetValue(val);
 }
 
-bool CSPrimCylinder::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimCylinder::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
 	bool accurate=true;
-	int Direction=0;
 	const double* start=m_AxisCoords[0].GetCartesianCoords();
 	const double* stop =m_AxisCoords[1].GetCartesianCoords();
-	m_BoundBox_CoordSys=CARTESIAN;
+	m_BoundBox_CoordSys = CARTESIAN;
 
 	double rad=GetBBRadius();
 	// unit vector in direction of cylinder axis
@@ -128,10 +126,7 @@ bool CSPrimCylinder::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 			vnonzero = i;
 		}
 		else
-		{
 			++zero_count;
-			Direction+=pow(2,i);
-		}
 	}
 	if (zero_count == 2)
 	{
@@ -139,13 +134,13 @@ bool CSPrimCylinder::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 		{
 			if (i == vnonzero)
 			{
-				dBoundBox[2*i]   = fmin(start[i],stop[i]);
-				dBoundBox[2*i+1] = fmax(start[i],stop[i]);
+				m_BoundBox[2*i]   = fmin(start[i],stop[i]);
+				m_BoundBox[2*i+1] = fmax(start[i],stop[i]);
 			}
 			else
 			{
-				dBoundBox[2*i]   = -rad + start[i];
-				dBoundBox[2*i+1] =  rad + stop[i];
+				m_BoundBox[2*i]   = -rad + start[i];
+				m_BoundBox[2*i+1] =  rad + stop[i];
 			}
 		}
 	}
@@ -198,18 +193,17 @@ bool CSPrimCylinder::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 
 		for (unsigned int i=0; i<3; ++i)
 		{
-			dBoundBox[2*i]  =fmin(min[i],max[i]);
-			dBoundBox[2*i+1]=fmax(min[i],max[i]);
+			m_BoundBox[2*i]  =fmin(min[i],max[i]);
+			m_BoundBox[2*i+1]=fmax(min[i],max[i]);
 		}
 	}
 
-	if (rad>0)
-		m_Dimension=3;
-	else if (Direction==7)
-		m_Dimension=0;
+	// a disc without a length, a line without a radius
+	if (zero_count<3)
+		m_Dimension = (rad>0) ? 3 : 1;
 	else
-		m_Dimension=1;
-	return accurate;
+		m_Dimension = (rad>0) ? 2 : 0;
+	m_BoundBoxValid = accurate;
 }
 
 bool CSPrimCylinder::IsInside(const double* Coord, double tol)
@@ -272,7 +266,7 @@ bool CSPrimCylinder::Update(std::string *ErrStr)
 	}
 
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 
 	return bOK;
 }

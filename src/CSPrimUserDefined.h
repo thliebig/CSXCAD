@@ -49,7 +49,6 @@ public:
 	void SetFunction(const char* func);
 	const char* GetFunction() {return stFunction.c_str();}
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	virtual bool Update(std::string *ErrStr=NULL);
@@ -57,6 +56,7 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	virtual void CalcBoundBox();
 	std::string stFunction;
 	UserDefinedCoordSystem CoordSystem;
 	CSFunctionParser* fParse;

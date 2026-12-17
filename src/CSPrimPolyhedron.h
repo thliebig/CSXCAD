@@ -66,7 +66,6 @@ public:
 
 	virtual CSPrimPolyhedron* GetCopy(CSProperties *prop=NULL) {return new CSPrimPolyhedron(this,prop);}
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	virtual bool Update(std::string *ErrStr=NULL);
@@ -76,6 +75,7 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	virtual void CalcBoundBox();
 	unsigned int m_InvalidFaces;
 	virtual void Invalidate();
 	std::vector<vertex> m_Vertices;

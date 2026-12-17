@@ -17,6 +17,7 @@
 
 #include <sstream>
 #include <iostream>
+#include <utility>
 #include <limits>
 #include "tinyxml.h"
 #include "stdint.h"
@@ -81,34 +82,29 @@ void CSPrimBox::SetCoord(int index, std::string val)
 	}
 }
 
-bool CSPrimBox::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimBox::CalcBoundBox()
 {
 	const double* start = m_Coords[0].GetCoords(m_MeshType);
 	const double* stop = m_Coords[1].GetCoords(m_MeshType);
 
 	m_BoundBox_CoordSys = m_MeshType;
-	m_Dimension=0;
 	for (int i=0;i<3;++i)
 	{
-		dBoundBox[2*i]  = start[i];
-		dBoundBox[2*i+1]= stop[i];
-
-		if (start[i]!=stop[i])
-			++m_Dimension;
+		m_BoundBox[2*i]  = start[i];
+		m_BoundBox[2*i+1]= stop[i];
 	}
-	if (PreserveOrientation)
-		return true;
+	// the dimension in the coordinates the box is given in, as IsInside() reads them; an angle only
+	// counts away from the axis
+	CoordinateSystem box_cs = (m_PrimCoordSystem!=UNDEFINED_CS) ? m_PrimCoordSystem : m_MeshType;
+	const double* p0 = m_Coords[0].GetCoords(m_PrimCoordSystem);
+	const double* p1 = m_Coords[1].GetCoords(m_PrimCoordSystem);
+	m_Dimension = 0;
 	for (int i=0;i<3;++i)
-		if (dBoundBox[2*i]>dBoundBox[2*i+1])
-		{
-			double help=dBoundBox[2*i];
-			dBoundBox[2*i]=dBoundBox[2*i+1];
-			dBoundBox[2*i+1]=help;
-		}
-	if ( (m_MeshType!=m_PrimCoordSystem) &&  (m_PrimCoordSystem!=UNDEFINED_CS))
-		// if the box is defined in a coordinate system other than the expected one, this BB is invalid
-		return false;
-	return true;
+		if ((p0[i]!=p1[i]) && !((box_cs==CYLINDRICAL) && (i==1) && (std::max(p0[0],p1[0])<=0)))
+			++m_Dimension;
+	// start and stop stay as given: GetBoundBox() sorts them, unless asked to preserve the orientation
+	// if the box is defined in a coordinate system other than the expected one, this BB is invalid
+	m_BoundBoxValid = (m_MeshType==m_PrimCoordSystem) || (m_PrimCoordSystem==UNDEFINED_CS);
 }
 
 bool CSPrimBox::IsInside(const double* Coord, double tol)
@@ -143,7 +139,7 @@ bool CSPrimBox::Update(std::string *ErrStr)
 	m_Coords[0].SetCoordinateSystem(m_PrimCoordSystem, m_MeshType);
 	m_Coords[1].SetCoordinateSystem(m_PrimCoordSystem, m_MeshType);
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 	return bOK;
 }
 

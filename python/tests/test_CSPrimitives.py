@@ -450,5 +450,43 @@ class Test_CSPrimMethods(unittest.TestCase):
             if outside is not None:
                 self.assertFalse(prim.IsInside(outside), prim.GetTypeName())
 
+    def test_dimension_and_bound_box(self):
+        # each primitive works out its dimension itself, also where its box would tell otherwise
+        m, P = self.metal, self.pset
+        flat = CSPrimitives.CSPrimMultiBox(P, m)
+        flat.AddBox([0, 0, 0.5], [1, 1, 0.5])
+        flat.AddBox([0, 0, 2], [1, 1, 2])
+        cyl_wall = CSPrimitives.CSPrimBox(P, m, start=[1, 0, 0], stop=[1, np.pi/2, 1])
+        cyl_wall.SetCoordinateSystem(1)
+        sheet = CSPrimitives.CSPrimPolyhedron(P, m)
+        tetra = CSPrimitives.CSPrimPolyhedron(P, m)
+        for ph in (sheet, tetra):
+            for v in ([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]):
+                ph.AddVertex(*v)
+        sheet.AddFace([0, 1, 2])
+        for f in ([0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]):
+            tetra.AddFace(f)
+        # rows z and x: z 0..1, x 1..2, turned around z from 0 to 90 degrees
+        ring = CSPrimitives.CSPrimRotPoly(P, m, points=[[0, 1, 1, 0], [1, 1, 2, 2]], norm_dir='y', elevation=0,
+                                          rot_axis='z', angle=[0, np.pi/2])
+        profile = CSPrimitives.CSPrimRotPoly(P, m, points=[[0, 1, 1, 0], [1, 1, 2, 2]], norm_dir='y', elevation=0,
+                                             rot_axis='z', angle=[0.5, 0.5])
+        for prim, dim, box in (
+                (flat, 2, [[0, 0, 0.5], [1, 1, 2]]),              # two sheets, not a body
+                (cyl_wall, 2, None),                              # flat in r, not in x, y or z
+                (sheet, 2, [[0, 0, 0], [1, 1, 1]]),               # an open surface, not a body
+                (tetra, 3, [[0, 0, 0], [1, 1, 1]]),
+                (ring, 3, [[0, 0, 0], [2, 2, 1]]),                # the body, not the profile
+                (profile, 2, None),
+                (CSPrimitives.CSPrimPolygon(P, m, points=[[0, 1, 2], [0, 1, 2]], norm_dir='z', elevation=0), 1, None),
+                (CSPrimitives.CSPrimSphericalShell(P, m, center=[0, 0, 0], radius=1, shell_width=0), 2, None),
+                (CSPrimitives.CSPrimCylindricalShell(P, m, start=[0, 0, 0], stop=[0, 0, 1], radius=1, shell_width=0), 2, None),
+                (CSPrimitives.CSPrimCylinder(P, m, start=[0, 0, 0], stop=[0, 0, 0], radius=1), 2, None),
+                (CSPrimitives.CSPrimWire(P, m, points=[[0], [0], [0]], radius=0.1), 3, [[-0.1]*3, [0.1]*3])):
+            with self.subTest(prim.GetTypeName()):
+                self.assertEqual(prim.GetDimension(), dim)
+                if box is not None:
+                    np.testing.assert_allclose(prim.GetBoundBox(), box, atol=1e-9)
+
 if __name__ == '__main__':
     unittest.main()

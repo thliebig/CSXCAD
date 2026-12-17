@@ -71,6 +71,12 @@ bool CSXCAD_EXPORT CoordInRange(const double* p, const double* start, const doub
  This is an abstract base class for different geometrical primitives like boxes, spheres, cylinders etc.
  IsInside() counts the surface as inside, and a point within the given tolerance of it too
  (a length in the coordinates given; CSPrimUserDefined does not obey it).
+
+ Threads: Update() is the last step that changes a primitive. Afterwards the queries GetBoundBox(),
+ GetDimension(), IsInside() and IsInsideBox() change nothing and may run on several threads at once;
+ changing a primitive needs exclusive access. GetBoundBox(), GetDimension() and IsInside() update a
+ primitive that was never updated or that a setter invalidated, which therefore must not happen while
+ other threads read it.
  */
 class CSXCAD_EXPORT CSPrimitives : public CSObject
 {
@@ -109,12 +115,14 @@ public:
 	//! Create a copy of ths primitive with different property.
 	virtual CSPrimitives* GetCopy(CSProperties *prop=NULL) {return new CSPrimitives(this,prop);}
 
-	//! Get the bounding box (for the given mesh type) for this special primitive. \sa GetBoundBoxCoordSystem
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false) {UNUSED(PreserveOrientation);UNUSED(dBoundBox);return false;}
+	//! Get the bounding box (for the given mesh type) for this special primitive, as Update() stored it,
+	//! updating the primitive first if a setter invalidated it; returns false if the box is not accurate.
+	//! \sa GetBoundBoxCoordSystem
+	bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 
 	virtual CoordinateSystem GetBoundBoxCoordSystem() const {return m_BoundBox_CoordSys;}
 
-	//! Get the dimension of this primitive
+	//! Get the dimension of this primitive: 3 for a body, 2 for a surface, 1 for a curve, 0 for a point
 	virtual int GetDimension();
 
 	//! Check if given Coordinate (in the given mesh type) is inside the Primitive.
@@ -203,6 +211,11 @@ protected:
 
 	//! Invalidate some cached data, e.g. object dimension and bounding box, should be called when data is modified
 	virtual void Invalidate();
+
+	//! Work out the bounding box (in the mesh coordinate system, or m_BoundBox_CoordSys; start and stop as
+	//! given where a primitive has them), its coordinate system, whether it is accurate and the dimension of
+	//! this primitive from its current values, and store them: the last step of Update(). \sa GetBoundBox
+	virtual void CalcBoundBox();
 
 	//! Apply (invers) transformation to the given coordinate in the given coordinate system
 	void TransformCoords(double* Coord, bool invers, CoordinateSystem cs_in) const;

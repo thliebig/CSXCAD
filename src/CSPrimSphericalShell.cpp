@@ -51,25 +51,23 @@ CSPrimSphericalShell::~CSPrimSphericalShell()
 {
 }
 
-bool CSPrimSphericalShell::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimSphericalShell::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
 	const double* center = m_Center.GetCartesianCoords();
-	m_BoundBox_CoordSys=CARTESIAN;
+	m_BoundBox_CoordSys = CARTESIAN;
 	double radius = psRadius.GetValue();
 	double shellwidth = psShellWidth.GetValue();
 	for (unsigned int i=0;i<3;++i)
 	{
-		dBoundBox[2*i]=center[i]-radius-shellwidth/2.0;
-		dBoundBox[2*i+1]=center[i]+radius+shellwidth/2.0;
+		m_BoundBox[2*i]=center[i]-radius-shellwidth/2.0;
+		m_BoundBox[2*i+1]=center[i]+radius+shellwidth/2.0;
 	}
+	// without a width only the sphere's surface
 	if (shellwidth>0)
-		m_Dimension=3;
-	else if (radius>0)
-		m_Dimension=1;
+		m_Dimension = (radius+shellwidth/2.0>0) ? 3 : 0;
 	else
-		m_Dimension=0;
-	return true;
+		m_Dimension = (radius>0) ? 2 : 0;
+	m_BoundBoxValid = true;
 }
 
 bool CSPrimSphericalShell::IsInside(const double* Coord, double tol)
@@ -89,7 +87,7 @@ bool CSPrimSphericalShell::IsInside(const double* Coord, double tol)
 bool CSPrimSphericalShell::Update(std::string *ErrStr)
 {
 	int EC=0;
-	bool bOK=CSPrimSphere::Update(ErrStr);
+	bool bOK=true;
 
 	EC=psShellWidth.Evaluate();
 	if (EC!=ParameterScalar::PS_NO_ERROR) bOK=false;
@@ -102,8 +100,9 @@ bool CSPrimSphericalShell::Update(std::string *ErrStr)
 		PSErrorCode2Msg(EC,ErrStr);
 	}
 
-	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	// last, as it stores the bounding box, which needs the width too
+	if (!CSPrimSphere::Update(ErrStr))
+		bOK=false;
 
 	return bOK;
 }

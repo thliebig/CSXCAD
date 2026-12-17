@@ -96,6 +96,10 @@ there are unreleased changes. It becomes the next release entry.
   by a rounding error: `SmoothMeshLines([0, 10, 25], 0.1)` gave 294 cells, not
   250, and `SmoothMeshLines([0.1, 0.4], 0.1)` gave 4, not 3. Meshes that had
   such cells get fewer lines.
+- `GetDimension()` of a revolved polygon is 3 (was 2), and its bounding box
+  covers the body instead of its profile. An open polyhedron is 2 (was 3), a
+  multi box of flat boxes 2 (was 3); also shells without a width, cylinders
+  without a length and a wire around a single point were wrong.
 
 ### Build
 

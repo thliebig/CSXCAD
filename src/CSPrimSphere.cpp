@@ -81,22 +81,18 @@ void CSPrimSphere::SetCenter(std::string x[3])
 }
 
 
-bool CSPrimSphere::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimSphere::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
 	const double* center = m_Center.GetCartesianCoords();
-	m_BoundBox_CoordSys=CARTESIAN;
+	m_BoundBox_CoordSys = CARTESIAN;
 	double radius = psRadius.GetValue();
 	for (unsigned int i=0;i<3;++i)
 	{
-		dBoundBox[2*i]=center[i]-radius;
-		dBoundBox[2*i+1]=center[i]+radius;
+		m_BoundBox[2*i]=center[i]-radius;
+		m_BoundBox[2*i+1]=center[i]+radius;
 	}
-	if (radius>0)
-		m_Dimension=3;
-	else
-		m_Dimension=0;
-	return true;
+	m_Dimension = (radius>0) ? 3 : 0;
+	m_BoundBoxValid = true;
 }
 
 bool CSPrimSphere::IsInside(const double* Coord, double tol)
@@ -137,7 +133,7 @@ bool CSPrimSphere::Update(std::string *ErrStr)
 	}
 
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 
 	return bOK;
 }

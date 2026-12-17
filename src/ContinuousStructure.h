@@ -164,6 +164,8 @@ public:
 	//! Check whether the structure is valid.
 	virtual bool isGeometryValid();
 	//! Update all primitives and properties e.g. with respect to changed parameter settings. \return Gives an error message in case of a found error.
+	//! This is the last step of a change: afterwards the structure may be read from several threads at once,
+	//! while changing it needs exclusive access. \sa CSPrimitives
 	std::string Update();
 
 	//! Get an array containing the absolute size of the current structure.

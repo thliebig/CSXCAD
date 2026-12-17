@@ -104,35 +104,22 @@ void CSPrimCurve::ClearPoints()
 	points.clear();
 }
 
-bool CSPrimCurve::GetBoundBox(double dBoundBox[6], bool /*PreserveOrientation*/)
+void CSPrimCurve::CalcBoundBox()
 {
-//	cerr << "CSPrimCurve::GetBoundBox: Warning: The bounding box for this object is not calculated properly... " << std::endl;
 	bool accurate=false;
 	m_BoundBox_CoordSys = CARTESIAN;
-	for (int n=0;n<6;++n) dBoundBox[n] = 0;
+	for (int n=0;n<6;++n) m_BoundBox[n] = 0;
 	for (size_t i=0;i<points.size();++i)
 	{
-		if (i==0)
-		{
-			for (int n=0;n<3;++n)
-			{
-				dBoundBox[2*n]=points.at(0)->GetCoordValue(n,CARTESIAN);
-				dBoundBox[2*n+1]=dBoundBox[2*n];
-			}
-		}
+		const double* p = points.at(i)->GetCartesianCoords();
 		for (int n=0;n<3;++n)
 		{
-			if (points.at(i)->GetValue(n)<dBoundBox[2*n])
-				dBoundBox[2*n]=points.at(i)->GetCoordValue(n,CARTESIAN);
-			else if (points.at(i)->GetValue(n)>dBoundBox[2*n+1])
-				dBoundBox[2*n+1]=points.at(i)->GetCoordValue(n,CARTESIAN);
+			m_BoundBox[2*n] = (i==0) ? p[n] : std::min(m_BoundBox[2*n], p[n]);
+			m_BoundBox[2*n+1] = (i==0) ? p[n] : std::max(m_BoundBox[2*n+1], p[n]);
 		}
 	}
-	if (points.size()<=1)
-		m_Dimension=0;
-	else
-		m_Dimension=1;
-	return accurate;
+	m_Dimension = (points.size()<=1) ? 0 : 1;
+	m_BoundBoxValid = accurate;
 }
 
 bool CSPrimCurve::IsInside(const double* /*Coord*/, double /*tol*/)
@@ -159,7 +146,7 @@ bool CSPrimCurve::Update(std::string *ErrStr)
 	}
 
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 
 	return bOK;
 }

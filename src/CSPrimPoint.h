@@ -43,7 +43,6 @@ public:
 
 	const ParameterCoord* GetCoords() const {return &m_Coords;}
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	virtual bool Update(std::string *ErrStr=NULL);
@@ -53,6 +52,7 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	virtual void CalcBoundBox();
 	//! Vector describing the point: x,y,z
 	ParameterCoord m_Coords;
 };

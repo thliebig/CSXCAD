@@ -64,31 +64,25 @@ void CSPrimLinPoly::SetLength(const std::string val)
 	extrudeLength.SetValue(val);
 }
 
-bool CSPrimLinPoly::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimLinPoly::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
-	bool accurate;
-	accurate = CSPrimPolygon::GetBoundBox(dBoundBox);
+	CSPrimPolygon::CalcBoundBox();
 
 	double len = extrudeLength.GetValue();
 
 	if (len>0)
 	{
-		dBoundBox[2*m_NormDir] = Elevation.GetValue();
-		dBoundBox[2*m_NormDir+1] = dBoundBox[2*m_NormDir] + len;
+		m_BoundBox[2*m_NormDir] = Elevation.GetValue();
+		m_BoundBox[2*m_NormDir+1] = m_BoundBox[2*m_NormDir] + len;
 	}
 	else
 	{
-		dBoundBox[2*m_NormDir+1] = Elevation.GetValue();
-		dBoundBox[2*m_NormDir] = dBoundBox[2*m_NormDir+1] + len;
+		m_BoundBox[2*m_NormDir+1] = Elevation.GetValue();
+		m_BoundBox[2*m_NormDir] = m_BoundBox[2*m_NormDir+1] + len;
 	}
-	m_Dimension=0;
-	for (int n=0;n<3;++n)
-	{
-		if (dBoundBox[2*n]!=dBoundBox[2*n+1])
-			++m_Dimension;
-	}
-	return accurate;
+	// the extrusion adds a dimension
+	if (len!=0)
+		m_Dimension = std::min(m_Dimension+1, 3);
 }
 
 bool CSPrimLinPoly::IsInside(const double* Coord, double tol)
@@ -108,7 +102,7 @@ bool CSPrimLinPoly::Update(std::string *ErrStr)
 {
 	int EC=0;
 
-	bool bOK = CSPrimPolygon::Update(ErrStr);
+	bool bOK=true;
 
 	EC=extrudeLength.Evaluate();
 	if (EC!=ParameterScalar::PS_NO_ERROR) bOK=false;
@@ -121,8 +115,9 @@ bool CSPrimLinPoly::Update(std::string *ErrStr)
 		PSErrorCode2Msg(EC,ErrStr);
 	}
 
-	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	// last, as it stores the bounding box, which needs the length too
+	if (!CSPrimPolygon::Update(ErrStr))
+		bOK=false;
 
 	return bOK;
 }

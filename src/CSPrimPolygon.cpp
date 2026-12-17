@@ -117,15 +117,41 @@ void CSPrimPolygon::SetNormDir(int dir)
 		m_NormDir=dir;
 }
 
-bool CSPrimPolygon::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+int CSPrimPolygon::PointsDimension() const
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
-	bool accurate=false;
+	size_t np = vCoords.size()/2;
+	if (np==0)
+		return 0;
+	double x0 = vCoords[0].GetValue(), y0 = vCoords[1].GetValue();
+	double dx = 0, dy = 0;
+	int dim = 0;
+	for (size_t i=1;i<np;++i)
+	{
+		double x = vCoords[2*i].GetValue()-x0, y = vCoords[2*i+1].GetValue()-y0;
+		if (dim==0)
+		{
+			if ((x!=0) || (y!=0))
+			{
+				dx = x;
+				dy = y;
+				dim = 1;
+			}
+		}
+		else if (dx*y-dy*x!=0)
+			return 2;
+	}
+	return dim;
+}
+
+void CSPrimPolygon::CalcBoundBox()
+{
 	m_BoundBox_CoordSys = CARTESIAN;
+	m_Dimension = PointsDimension();
+	m_BoundBoxValid = false;
 	if (vCoords.size()<2)
 	{
-		for (int i=0;i<6;++i) dBoundBox[i]=0;
-		return false;
+		for (int i=0;i<6;++i) m_BoundBox[i]=0;
+		return;
 	}
 	double xmin = vCoords.at(0).GetValue(), xmax = vCoords.at(0).GetValue();
 	double ymin = vCoords.at(1).GetValue(), ymax = vCoords.at(1).GetValue();
@@ -140,18 +166,11 @@ bool CSPrimPolygon::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 	}
 	int nP = (m_NormDir+1)%3;
 	int nPP = (m_NormDir+2)%3;
-	dBoundBox[2*m_NormDir] = dBoundBox[2*m_NormDir+1] = Elevation.GetValue();
-	dBoundBox[2*nP] = xmin;
-	dBoundBox[2*nP+1] = xmax;
-	dBoundBox[2*nPP] = ymin;
-	dBoundBox[2*nPP+1] = ymax;
-	m_Dimension=0;
-	for (int n=0;n<3;++n)
-	{
-		if (dBoundBox[2*n]!=dBoundBox[2*n+1])
-			++m_Dimension;
-	}
-	return accurate;
+	m_BoundBox[2*m_NormDir] = m_BoundBox[2*m_NormDir+1] = Elevation.GetValue();
+	m_BoundBox[2*nP] = xmin;
+	m_BoundBox[2*nP+1] = xmax;
+	m_BoundBox[2*nPP] = ymin;
+	m_BoundBox[2*nPP+1] = ymax;
 }
 
 bool CSPrimPolygon::IsInside(const double* inCoord, double tol)
@@ -174,12 +193,12 @@ bool CSPrimPolygon::IsInside(const double* inCoord, double tol)
 	for (unsigned int n=0;n<3;++n)
 		if ((m_BoundBox[2*n]-tol>Coord[n]) || (m_BoundBox[2*n+1]+tol<Coord[n])) return false;
 
-	double x=0,y=0;
-	int nP = (m_NormDir+1)%3;
-	int nPP = (m_NormDir+2)%3;
-	x = Coord[nP];
-	y = Coord[nPP];
+	return IsInsidePolygon(Coord[(m_NormDir+1)%3], Coord[(m_NormDir+2)%3], tol);
+}
 
+bool CSPrimPolygon::IsInsidePolygon(double x, double y, double tol) const
+{
+	if (vCoords.size()<2) return false;
 	int wn = 0;
 
 	size_t np = vCoords.size()/2;
@@ -278,7 +297,7 @@ bool CSPrimPolygon::Update(std::string *ErrStr)
 	}
 
 	//update local bounding box used to speedup IsInside()
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 
 	return bOK;
 }

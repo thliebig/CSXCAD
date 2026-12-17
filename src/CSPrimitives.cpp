@@ -18,6 +18,7 @@
 #include <sstream>
 #include <iostream>
 #include <limits>
+#include <utility>
 #include "tinyxml.h"
 #include "stdint.h"
 
@@ -160,6 +161,27 @@ CSPrimitives::~CSPrimitives()
 		clProperty->RemovePrimitive(this);
 	delete m_Transform;
 	m_Transform=NULL;
+}
+
+bool CSPrimitives::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+{
+	// a setter invalidated the stored box, or Update() was never called
+	if (m_Dimension<0)
+		this->Update();
+	for (int n=0;n<6;++n)
+		dBoundBox[n] = m_BoundBox[n];
+	if (!PreserveOrientation)
+		for (int n=0;n<3;++n)
+			if (dBoundBox[2*n]>dBoundBox[2*n+1])
+				std::swap(dBoundBox[2*n], dBoundBox[2*n+1]);
+	return m_BoundBoxValid;
+}
+
+void CSPrimitives::CalcBoundBox()
+{
+	m_BoundBox_CoordSys = UNDEFINED_CS;
+	m_Dimension = 0;
+	m_BoundBoxValid = false;
 }
 
 int CSPrimitives::GetDimension()

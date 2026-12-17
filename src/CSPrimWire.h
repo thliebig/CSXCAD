@@ -41,7 +41,6 @@ public:
 	double GetWireRadius() {return wireRadius.GetValue();}
 	ParameterScalar* GetWireRadiusPS() {return &wireRadius;}
 
-	virtual bool GetBoundBox(double dBoundBox[6], bool PreserveOrientation=false);
 	virtual bool IsInside(const double* Coord, double tol=0);
 
 	virtual bool Update(std::string *ErrStr=NULL);
@@ -49,5 +48,6 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	virtual void CalcBoundBox();
 	ParameterScalar wireRadius;
 };

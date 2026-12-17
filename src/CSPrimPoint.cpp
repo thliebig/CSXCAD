@@ -72,18 +72,17 @@ ParameterScalar* CSPrimPoint::GetCoordPS(int index)
 	return m_Coords.GetCoordPS(index);
 }
 
-bool CSPrimPoint::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
+void CSPrimPoint::CalcBoundBox()
 {
-	UNUSED(PreserveOrientation); //has no orientation or preserved anyways
 	const double *coord = m_Coords.GetCoords(m_MeshType);
 	for (int i=0; i<3; i++)
 	{
-		dBoundBox[2*i]   = coord[i];
-		dBoundBox[2*i+1] = coord[i];
+		m_BoundBox[2*i]   = coord[i];
+		m_BoundBox[2*i+1] = coord[i];
 	}
-	m_Dimension=0;
-	m_BoundBox_CoordSys = m_PrimCoordSystem;
-	return true;
+	m_Dimension = 0;
+	m_BoundBox_CoordSys = m_MeshType;
+	m_BoundBoxValid = true;
 }
 
 bool CSPrimPoint::IsInside(const double* /*Coord*/, double /*tol*/)
@@ -104,7 +103,7 @@ bool CSPrimPoint::Update(std::string *ErrStr)
 	}
 	m_Coords.SetCoordinateSystem(m_PrimCoordSystem, m_MeshType);
 	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	CalcBoundBox();
 	return bOK;
 }
 

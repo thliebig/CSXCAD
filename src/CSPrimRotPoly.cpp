@@ -60,6 +60,75 @@ CSPrimRotPoly::~CSPrimRotPoly()
 {
 }
 
+void CSPrimRotPoly::CalcBoundBox()
+{
+	m_BoundBox_CoordSys = CARTESIAN;
+	for (int n=0;n<6;++n)
+		m_BoundBox[n] = 0;
+	m_Dimension = PointsDimension();
+	m_BoundBoxValid = false;
+	int a = m_RotAxisDir;
+	size_t np = vCoords.size()/2;
+	if ((np==0) || (a<0) || (a>2) || (a==m_NormDir))
+		return;
+	int d = 3-a-m_NormDir;        // the radial direction of the profile at angle 0
+	int k = m_NormDir;            // the direction at angle pi/2: e_a x e_d = sk e_k
+	double sk = (d==(a+1)%3) ? 1 : -1;
+
+	// the profile: u along the axis, v along d
+	double umin=0, umax=0, vmin=0, vmax=0;
+	for (size_t i=0;i<np;++i)
+	{
+		double p[3] = {0, 0, 0};
+		p[(m_NormDir+1)%3] = vCoords[2*i].GetValue();
+		p[(m_NormDir+2)%3] = vCoords[2*i+1].GetValue();
+		umin = (i==0) ? p[a] : std::min(umin, p[a]);
+		umax = (i==0) ? p[a] : std::max(umax, p[a]);
+		vmin = (i==0) ? p[d] : std::min(vmin, p[d]);
+		vmax = (i==0) ? p[d] : std::max(vmax, p[d]);
+	}
+	// the angles as IsInside() takes them
+	double a0 = StartStopAngle[0].GetValue(), a1 = StartStopAngle[1].GetValue();
+	if (a0>a1)
+		a1 += 2*M_PI;
+	// a profile point at angle t is u e_a + v (cos(t) e_d + sin(t) sk e_k): the extremes along d and k
+	// are at vmin or vmax, at the start and stop angle or at a multiple of pi/2 between them
+	std::vector<double> angles;
+	if (a1-a0>=2*M_PI*(1-1e-12))
+		angles = {0, M_PI/2, M_PI, 3*M_PI/2};
+	else
+	{
+		angles = {a0, a1};
+		for (double q=ceil(a0/(M_PI/2)); q*M_PI/2<a1; q+=1)
+			angles.push_back(q*M_PI/2);
+	}
+	m_BoundBox[2*a] = umin;
+	m_BoundBox[2*a+1] = umax;
+	bool first = true;
+	for (double t : angles)
+		for (double v : {vmin, vmax})
+		{
+			double cd = v*cos(t), ck = sk*v*sin(t);
+			m_BoundBox[2*d] = first ? cd : std::min(m_BoundBox[2*d], cd);
+			m_BoundBox[2*d+1] = first ? cd : std::max(m_BoundBox[2*d+1], cd);
+			m_BoundBox[2*k] = first ? ck : std::min(m_BoundBox[2*k], ck);
+			m_BoundBox[2*k+1] = first ? ck : std::max(m_BoundBox[2*k+1], ck);
+			first = false;
+		}
+	// cos and sin are rounded (cos(pi/2) is not 0): a little more than that, so that the box holds the
+	// surface at the start and stop angle exactly
+	double pad = 1e-12*std::max(std::fabs(vmin), std::fabs(vmax));
+	for (int n : {d, k})
+	{
+		m_BoundBox[2*n] -= pad;
+		m_BoundBox[2*n+1] += pad;
+	}
+	// sweeping adds a dimension, unless there is no angle or the profile lies on the axis
+	if ((a1>a0) && ((vmin!=0) || (vmax!=0)))
+		m_Dimension = std::min(m_Dimension+1, 3);
+	m_BoundBoxValid = true;
+}
+
 bool CSPrimRotPoly::IsInside(const double* inCoord, double tol)
 {
 	if (inCoord==NULL) return false;
@@ -75,6 +144,10 @@ bool CSPrimRotPoly::IsInside(const double* inCoord, double tol)
 		TransformCoords(Coord,true, CARTESIAN);
 		tol = LocalTolerance(tol);
 	}
+	// outside the box of the body
+	for (int n=0;n<3;++n)
+		if ((m_BoundBox[2*n]-tol>Coord[n]) || (m_BoundBox[2*n+1]+tol<Coord[n]))
+			return false;
 
 	double origin[3]={0,0,0};
 	double dir[3]={0,0,0};
@@ -108,7 +181,9 @@ bool CSPrimRotPoly::IsInside(const double* inCoord, double tol)
 		return a<=m_StartStopAng[1]+dalpha;
 	};
 
-	if (in_range(alpha) && CSPrimPolygon::IsInside(origin, tol))
+	// the point turned into the profile plane, at angle 0
+	int nP = (m_NormDir+1)%3, nPP = (m_NormDir+2)%3;
+	if (in_range(alpha) && IsInsidePolygon(origin[nP], origin[nPP], tol))
 		return true;
 
 	// the half plane on the other side of the axis
@@ -119,14 +194,14 @@ bool CSPrimRotPoly::IsInside(const double* inCoord, double tol)
 	origin[0] = dist;origin[1] = dist;origin[2] = dist;
 	origin[m_NormDir] = 0;
 	origin[m_RotAxisDir] = foot;
-	return CSPrimPolygon::IsInside(origin, tol);
+	return IsInsidePolygon(origin[nP], origin[nPP], tol);
 }
 
 
 bool CSPrimRotPoly::Update(std::string *ErrStr)
 {
 	int EC=0;
-	bool bOK = CSPrimPolygon::Update(ErrStr);
+	bool bOK=true;
 
 	EC=StartStopAngle[0].Evaluate();
 	if (EC!=ParameterScalar::PS_NO_ERROR) bOK=false;
@@ -166,8 +241,9 @@ bool CSPrimRotPoly::Update(std::string *ErrStr)
 		m_StartStopAng[1]+=2*M_PI;
 	}
 
-	//update local bounding box
-	m_BoundBoxValid = GetBoundBox(m_BoundBox);
+	// last, as it stores the bounding box, which needs the angles too
+	if (!CSPrimPolygon::Update(ErrStr))
+		bOK=false;
 
 	return bOK;
 }
