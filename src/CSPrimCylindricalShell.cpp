@@ -53,9 +53,9 @@ CSPrimCylindricalShell::~CSPrimCylindricalShell()
 void CSPrimCylindricalShell::CalcBoundBox()
 {
 	CSPrimCylinder::CalcBoundBox();
-	// without a width only the wall at the radius: one dimension less than the cylinder in it
-	if ((psShellWidth.GetValue()<=0) && (psRadius.GetValue()>0))
-		--m_Dimension;
+	// without a width only the wall at the radius
+	if ((m_Dimension==3) && (psShellWidth.GetValue()<=0))
+		m_Dimension = 2;
 }
 
 bool CSPrimCylindricalShell::IsInside(const double* Coord, double tol)

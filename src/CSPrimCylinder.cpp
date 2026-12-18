@@ -116,7 +116,7 @@ void CSPrimCylinder::CalcBoundBox()
 	double rad=GetBBRadius();
 	// unit vector in direction of cylinder axis
 	double v[3];
-	int vnonzero = -1;  // TODO handle zero-height cylinders
+	int vnonzero = -1;
 	unsigned int zero_count = 0;
 	for (unsigned int i=0; i<3; ++i)
 	{
@@ -128,7 +128,13 @@ void CSPrimCylinder::CalcBoundBox()
 		else
 			++zero_count;
 	}
-	if (zero_count == 2)
+	if (zero_count == 3)
+	{
+		// no axis: neither a direction nor a distance to it, only the start point
+		for (int i=0; i<3; ++i)
+			m_BoundBox[2*i] = m_BoundBox[2*i+1] = start[i];
+	}
+	else if (zero_count == 2)
 	{
 		for (int i=0; i<3; ++i)
 		{
@@ -198,11 +204,11 @@ void CSPrimCylinder::CalcBoundBox()
 		}
 	}
 
-	// a disc without a length, a line without a radius
+	// a line without a radius, the start point without an axis
 	if (zero_count<3)
 		m_Dimension = (rad>0) ? 3 : 1;
 	else
-		m_Dimension = (rad>0) ? 2 : 0;
+		m_Dimension = 0;
 	m_BoundBoxValid = accurate;
 }
 

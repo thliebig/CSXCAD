@@ -66,6 +66,7 @@ void CSPrimRotPoly::CalcBoundBox()
 	for (int n=0;n<6;++n)
 		m_BoundBox[n] = 0;
 	m_Dimension = PointsDimension();
+	// padded below: it holds the body, but its sides are not the body's
 	m_BoundBoxValid = false;
 	int a = m_RotAxisDir;
 	size_t np = vCoords.size()/2;
@@ -126,7 +127,6 @@ void CSPrimRotPoly::CalcBoundBox()
 	// sweeping adds a dimension, unless there is no angle or the profile lies on the axis
 	if ((a1>a0) && ((vmin!=0) || (vmax!=0)))
 		m_Dimension = std::min(m_Dimension+1, 3);
-	m_BoundBoxValid = true;
 }
 
 bool CSPrimRotPoly::IsInside(const double* inCoord, double tol)

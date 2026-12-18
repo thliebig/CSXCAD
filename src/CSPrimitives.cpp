@@ -101,7 +101,7 @@ CSPrimitives::CSPrimitives(CSPrimitives* prim, CSProperties *prop)
 	iPriority=prim->iPriority;
 	m_MeshType = prim->m_MeshType;
 	m_PrimCoordSystem = prim->m_PrimCoordSystem;
-	m_Dimension = prim->m_Dimension;
+	// not the stored box and dimension: like a new primitive, the copy updates itself when first asked
 }
 
 CSPrimitives::CSPrimitives(ParameterSet* paraSet, CSProperties* prop)

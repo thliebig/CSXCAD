@@ -471,6 +471,9 @@ class Test_CSPrimMethods(unittest.TestCase):
                                           rot_axis='z', angle=[0, np.pi/2])
         profile = CSPrimitives.CSPrimRotPoly(P, m, points=[[0, 1, 1, 0], [1, 1, 2, 2]], norm_dir='y', elevation=0,
                                              rot_axis='z', angle=[0.5, 0.5])
+        # a quarter circle of radius 1 in r, alpha, z
+        cyl_wire = CSPrimitives.CSPrimWire(P, m, points=[[1, 1], [0, np.pi/2], [0, 0]], radius=0.1)
+        cyl_wire.SetCoordinateSystem(1)
         for prim, dim, box in (
                 (flat, 2, [[0, 0, 0.5], [1, 1, 2]]),              # two sheets, not a body
                 (cyl_wall, 2, None),                              # flat in r, not in x, y or z
@@ -481,12 +484,16 @@ class Test_CSPrimMethods(unittest.TestCase):
                 (CSPrimitives.CSPrimPolygon(P, m, points=[[0, 1, 2], [0, 1, 2]], norm_dir='z', elevation=0), 1, None),
                 (CSPrimitives.CSPrimSphericalShell(P, m, center=[0, 0, 0], radius=1, shell_width=0), 2, None),
                 (CSPrimitives.CSPrimCylindricalShell(P, m, start=[0, 0, 0], stop=[0, 0, 1], radius=1, shell_width=0), 2, None),
-                (CSPrimitives.CSPrimCylinder(P, m, start=[0, 0, 0], stop=[0, 0, 0], radius=1), 2, None),
-                (CSPrimitives.CSPrimWire(P, m, points=[[0], [0], [0]], radius=0.1), 3, [[-0.1]*3, [0.1]*3])):
+                # no axis: only the start point
+                (CSPrimitives.CSPrimCylinder(P, m, start=[0, 0, 0], stop=[0, 0, 0], radius=1), 0, [[0, 0, 0], [0, 0, 0]]),
+                (CSPrimitives.CSPrimWire(P, m, points=[[0], [0], [0]], radius=0.1), 3, [[-0.1]*3, [0.1]*3]),
+                (cyl_wire, 3, [[-0.1, -0.1, -0.1], [1.1, 1.1, 0.1]])):
             with self.subTest(prim.GetTypeName()):
                 self.assertEqual(prim.GetDimension(), dim)
                 if box is not None:
                     np.testing.assert_allclose(prim.GetBoundBox(), box, atol=1e-9)
+                # a copy of the updated primitive
+                np.testing.assert_allclose(prim.GetCopy().GetBoundBox(), prim.GetBoundBox())
 
 if __name__ == '__main__':
     unittest.main()

@@ -100,6 +100,8 @@ there are unreleased changes. It becomes the next release entry.
   covers the body instead of its profile. An open polyhedron is 2 (was 3), a
   multi box of flat boxes 2 (was 3); also shells without a width, cylinders
   without a length and a wire around a single point were wrong.
+- A wire given in cylindrical coordinates (`CoordSystem=1`) was partly
+  missing, cut off by a wrong bounding box.
 
 ### Build
 
