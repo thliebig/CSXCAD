@@ -177,6 +177,17 @@ bool CSPrimitives::GetBoundBox(double dBoundBox[6], bool PreserveOrientation)
 	return m_BoundBoxValid;
 }
 
+int CSPrimitives::GetBoundBoxDimension()
+{
+	double box[6];
+	GetBoundBox(box);
+	int dim = 0;
+	for (int n=0;n<3;++n)
+		if (box[2*n]!=box[2*n+1])
+			++dim;
+	return dim;
+}
+
 void CSPrimitives::CalcBoundBox()
 {
 	m_BoundBox_CoordSys = UNDEFINED_CS;

@@ -62,6 +62,7 @@ cdef extern from "CSXCAD/CSPrimitives.h":
             bool Update(string *ErrStr)
 
             bool GetBoundBox(double dBoundBox[6])
+            int GetBoundBoxDimension()
 
             int GetDimension()
 

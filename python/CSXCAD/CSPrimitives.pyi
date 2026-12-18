@@ -190,6 +190,19 @@ class CSPrimitives:
         numpy.ndarray
             Shape (2, 3): the lower and the upper corner, in drawing units.
         """
+    def GetBoundBoxDimension(self) -> int:
+        """
+        Get the number of axes along which the box of
+        :meth:`GetBoundBox` extends.
+
+        Not the dimension of the primitive (see :meth:`GetDimension`):
+        a curved sheet, or a diagonal line, spans a box of dimension 3.
+
+        Returns
+        -------
+        int
+            0 to 3, e.g. 2 for a sheet in a plane of the coordinate system.
+        """
     def GetDimension(self) -> int:
         """
         Get the dimension of this primitive.

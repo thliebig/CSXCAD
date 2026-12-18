@@ -122,6 +122,11 @@ public:
 
 	virtual CoordinateSystem GetBoundBoxCoordSystem() const {return m_BoundBox_CoordSys;}
 
+	//! The number of axes along which the bounding box extends, in the coordinates of GetBoundBoxCoordSystem(),
+	//! e.g. 2 for a sheet in a plane of the coordinate system. Not the dimension of the primitive (see
+	//! GetDimension()): a diagonal wire is a curve (1) in a box of dimension 2 or 3.
+	int GetBoundBoxDimension();
+
 	//! Get the dimension of this primitive: 3 for a body, 2 for a surface, 1 for a curve, 0 for a point
 	virtual int GetDimension();
 

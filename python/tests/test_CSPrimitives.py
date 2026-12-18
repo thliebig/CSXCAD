@@ -495,5 +495,16 @@ class Test_CSPrimMethods(unittest.TestCase):
                 # a copy of the updated primitive
                 np.testing.assert_allclose(prim.GetCopy().GetBoundBox(), prim.GetBoundBox())
 
+    def test_bound_box_dimension(self):
+        # the axes the box extends along, not the dimension of the primitive
+        m, P = self.metal, self.pset
+        for prim, dim, box_dim in (
+                (CSPrimitives.CSPrimPolygon(P, m, points=[[0, 1, 1], [0, 0, 1]], norm_dir='z', elevation=0.5), 2, 2),
+                (CSPrimitives.CSPrimCurve(P, m, points=[[0, 1], [0, 1], [0, 1]]), 1, 3),
+                (CSPrimitives.CSPrimCylindricalShell(P, m, start=[0, 0, 0], stop=[0, 0, 1], radius=1, shell_width=0), 2, 3)):
+            with self.subTest(prim.GetTypeName()):
+                self.assertEqual(prim.GetDimension(), dim)
+                self.assertEqual(prim.GetBoundBoxDimension(), box_dim)
+
 if __name__ == '__main__':
     unittest.main()

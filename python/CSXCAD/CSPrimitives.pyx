@@ -384,6 +384,21 @@ cdef class CSPrimitives:
             bb[1,n] = _bb[2*n+1]
         return bb
 
+    def GetBoundBoxDimension(self) -> int:
+        """
+        Get the number of axes along which the box of
+        :meth:`GetBoundBox` extends.
+
+        Not the dimension of the primitive (see :meth:`GetDimension`):
+        a curved sheet, or a diagonal line, spans a box of dimension 3.
+
+        Returns
+        -------
+        int
+            0 to 3, e.g. 2 for a sheet in a plane of the coordinate system.
+        """
+        return self._ptr().GetBoundBoxDimension()
+
     def GetDimension(self) -> int:
         """
         Get the dimension of this primitive.
