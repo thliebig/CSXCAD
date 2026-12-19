@@ -171,6 +171,10 @@ void CSPrimPolygon::CalcBoundBox()
 	m_BoundBox[2*nP+1] = xmax;
 	m_BoundBox[2*nPP] = ymin;
 	m_BoundBox[2*nPP+1] = ymax;
+	// the box of the vertices (and of a linear polygon's extrusion) holds the polygon, as long as it is not
+	// transformed and both it and the mesh are Cartesian
+	m_BoundBoxValid = !HasTransform() && (m_MeshType==CARTESIAN)
+		&& ((m_PrimCoordSystem==CARTESIAN) || (m_PrimCoordSystem==UNDEFINED_CS));
 }
 
 bool CSPrimPolygon::IsInside(const double* inCoord, double tol)

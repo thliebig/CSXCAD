@@ -7,6 +7,7 @@
 
 set(TESTS
   test_csobject
+  test_primbbox
   test_csrectgrid
   test_cstransform
   test_primlookup
