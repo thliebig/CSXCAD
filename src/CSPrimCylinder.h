@@ -62,6 +62,8 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	//! \sa CSPrimitives::GetTriangles
+	virtual bool AddTriangles(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	ParameterCoord m_AxisCoords[2];
 	ParameterScalar psRadius;

@@ -22,6 +22,7 @@
 #include "stdint.h"
 
 #include "CSPrimCylinder.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -314,4 +315,9 @@ void CSPrimCylinder::ShowPrimitiveStatus(std::ostream& stream)
 	stream << "  Axis-Start: " << m_AxisCoords[0].GetValueString(0) << "," << m_AxisCoords[0].GetValueString(1) << "," << m_AxisCoords[0].GetValueString(2) << std::endl;
 	stream << "  Axis-Stop : " << m_AxisCoords[1].GetValueString(0) << "," << m_AxisCoords[1].GetValueString(1) << "," << m_AxisCoords[1].GetValueString(2) << std::endl;
 	stream << "  Radius: " << psRadius.GetValueString() << std::endl;
+}
+
+bool CSPrimCylinder::AddTriangles(CSTriangles& tri, double tol)
+{
+	return tri.AddCylinder(m_AxisCoords[0].GetCartesianCoords(), m_AxisCoords[1].GetCartesianCoords(), 0, psRadius.GetValue(), tol)>0;
 }

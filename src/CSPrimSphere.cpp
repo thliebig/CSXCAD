@@ -22,6 +22,7 @@
 #include "stdint.h"
 
 #include "CSPrimSphere.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -169,4 +170,9 @@ void CSPrimSphere::ShowPrimitiveStatus(std::ostream& stream)
 	CSPrimitives::ShowPrimitiveStatus(stream);
 	stream << "  Center: " << m_Center.GetValueString(0) << "," << m_Center.GetValueString(1) << "," << m_Center.GetValueString(2) << std::endl;
 	stream << "  Radius: " << psRadius.GetValueString() << std::endl;
+}
+
+bool CSPrimSphere::AddTriangles(CSTriangles& tri, double tol)
+{
+	return tri.AddSphere(m_Center.GetCartesianCoords(), psRadius.GetValue(), tol)>0;
 }

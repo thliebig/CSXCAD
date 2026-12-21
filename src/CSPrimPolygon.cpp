@@ -19,10 +19,12 @@
 #include <iostream>
 #include <limits>
 #include <algorithm>
+#include <cmath>
 #include "tinyxml.h"
 #include "stdint.h"
 
 #include "CSPrimPolygon.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -119,28 +121,60 @@ void CSPrimPolygon::SetNormDir(int dir)
 
 int CSPrimPolygon::PointsDimension() const
 {
-	size_t np = vCoords.size()/2;
-	if (np==0)
+	std::vector<double> u, v;
+	Ring(u, v);
+	size_t i0, i1;
+	if (!LineEnds(u, v, i0, i1))
 		return 0;
-	double x0 = vCoords[0].GetValue(), y0 = vCoords[1].GetValue();
-	double dx = 0, dy = 0;
-	int dim = 0;
-	for (size_t i=1;i<np;++i)
+	// as CSTriangles::PolygonRegion() takes them: points closer than 1e-12 of the size (more far from the
+	// origin, where the coordinates are rounded coarser) are one, and a point that close to a line is on it
+	double du = u[i1]-u[i0], dv = v[i1]-v[i0], len = std::hypot(du, dv);
+	double big = 0;
+	for (size_t i=0;i<u.size();++i)
+		big = std::max(big, std::max(std::fabs(u[i]), std::fabs(v[i])));
+	double eps = std::max(1e-12*len, 64*std::numeric_limits<double>::epsilon()*big);
+	if (len<=eps)
+		return 0;
+	for (size_t i=0;i<u.size();++i)
+		if (std::fabs(du*(v[i]-v[i0]) - dv*(u[i]-u[i0]))>eps*len)
+			return 2;
+	return 1;
+}
+
+void CSPrimPolygon::Ring(std::vector<double>& u, std::vector<double>& v) const
+{
+	size_t np = vCoords.size()/2;
+	u.resize(np);
+	v.resize(np);
+	for (size_t i=0;i<np;++i)
 	{
-		double x = vCoords[2*i].GetValue()-x0, y = vCoords[2*i+1].GetValue()-y0;
-		if (dim==0)
+		u[i] = vCoords[2*i].GetValue();
+		v[i] = vCoords[2*i+1].GetValue();
+	}
+}
+
+bool CSPrimPolygon::LineEnds(const std::vector<double>& u, const std::vector<double>& v, size_t& i0, size_t& i1)
+{
+	// the point furthest from the first one is an end, the point furthest from that end the other one
+	auto furthest = [&](size_t a) {
+		size_t f = a;
+		double dmax = 0;
+		for (size_t i=0;i<u.size();++i)
 		{
-			if ((x!=0) || (y!=0))
+			double d = (u[i]-u[a])*(u[i]-u[a]) + (v[i]-v[a])*(v[i]-v[a]);
+			if (d>dmax)
 			{
-				dx = x;
-				dy = y;
-				dim = 1;
+				dmax = d;
+				f = i;
 			}
 		}
-		else if (dx*y-dy*x!=0)
-			return 2;
-	}
-	return dim;
+		return f;
+	};
+	if (u.empty())
+		return false;
+	i0 = furthest(0);
+	i1 = furthest(i0);
+	return i1!=i0;
 }
 
 void CSPrimPolygon::CalcBoundBox()
@@ -354,5 +388,39 @@ bool CSPrimPolygon::ReadFromXML(TiXmlNode &root)
 		++i;
 	};
 
+	return true;
+}
+
+bool CSPrimPolygon::Region(std::vector<double>& u, std::vector<double>& v, std::vector<std::vector<size_t>>& loops,
+                           std::vector<size_t>& tris) const
+{
+	Ring(u, v);
+	std::vector<double> w(u.size(), 0);
+	return CSTriangles::PolygonRegion(u, v, w, loops, tris, PrimTypeName + " (ID: " + std::to_string(uiID) + ")");
+}
+
+bool CSPrimPolygon::AddTriangles(CSTriangles& tri, double tol)
+{
+	UNUSED(tol);
+	std::vector<double> u, v;
+	std::vector<std::vector<size_t>> loops;
+	std::vector<size_t> tris;
+	if (!Region(u, v, loops, tris))
+		return false;
+	// counter-clockwise in the plane: the normals along +m_NormDir
+	std::vector<unsigned int> vid(u.size(), 0);
+	std::vector<bool> has(u.size(), false);
+	for (size_t i : tris)
+		if (!has[i])
+		{
+			double p[3];
+			p[m_NormDir] = Elevation.GetValue();
+			p[(m_NormDir+1)%3] = u[i];
+			p[(m_NormDir+2)%3] = v[i];
+			vid[i] = tri.AddVertex(p);
+			has[i] = true;
+		}
+	for (size_t t=0; t<tris.size(); t+=3)
+		tri.AddTriangle(vid[tris[t]], vid[tris[t+1]], vid[tris[t+2]]);
 	return true;
 }

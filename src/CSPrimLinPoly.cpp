@@ -22,6 +22,7 @@
 #include "stdint.h"
 
 #include "CSPrimLinPoly.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -138,5 +139,63 @@ bool CSPrimLinPoly::ReadFromXML(TiXmlNode &root)
 	if (elem==NULL) return false;
 	if (ReadTerm(extrudeLength,*elem,"Length")==false) return false;
 
+	return true;
+}
+
+bool CSPrimLinPoly::AddTriangles(CSTriangles& tri, double tol)
+{
+	double len = extrudeLength.GetValue();
+	if (len==0)
+		return CSPrimPolygon::AddTriangles(tri, tol);
+	std::vector<double> u, v;
+	std::vector<std::vector<size_t>> loops;
+	std::vector<size_t> tris;
+	// points on a line: the closed path covers the segment between the two furthest apart, extruded a
+	// wall (a sheet, once, not there and back)
+	bool line = (PointsDimension()==1);
+	if (line)
+	{
+		size_t i0, i1;
+		Ring(u, v);
+		LineEnds(u, v, i0, i1);
+		loops.push_back({i0, i1});
+	}
+	else if (!Region(u, v, loops, tris))
+		return false;
+	size_t t0 = tri.GetNumTriangles();
+	// each point in use at both ends
+	std::vector<unsigned int> bottom(u.size(), 0), top(u.size(), 0);
+	std::vector<bool> has(u.size(), false);
+	auto add = [&](size_t i) {
+		if (has[i])
+			return;
+		double p[3];
+		p[(m_NormDir+1)%3] = u[i];
+		p[(m_NormDir+2)%3] = v[i];
+		p[m_NormDir] = Elevation.GetValue();
+		bottom[i] = tri.AddVertex(p);
+		p[m_NormDir] += len;
+		top[i] = tri.AddVertex(p);
+		has[i] = true;
+	};
+	// the polygon at both ends, and walls along the loops around it, so that they meet
+	for (size_t t=0; t<tris.size(); t+=3)
+	{
+		for (size_t c=0; c<3; ++c)
+			add(tris[t+c]);
+		tri.AddTriangle(top[tris[t]], top[tris[t+1]], top[tris[t+2]]);
+		tri.AddTriangle(bottom[tris[t]], bottom[tris[t+2]], bottom[tris[t+1]]);
+	}
+	for (const std::vector<size_t>& L : loops)
+		for (size_t k=0; k<(line ? 1 : L.size()); ++k)
+		{
+			size_t a = L[k], b = L[(k+1)%L.size()];
+			add(a);
+			add(b);
+			tri.AddQuad(bottom[a], bottom[b], top[b], top[a]);
+		}
+	// as built the outline's walls face out and a hole's walls into the hole, along a positive length
+	if (!line && (tri.Volume(t0)<0))
+		tri.Flip(t0);
 	return true;
 }

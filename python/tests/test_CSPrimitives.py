@@ -482,8 +482,14 @@ class Test_CSPrimMethods(unittest.TestCase):
                 (ring, 3, [[0, 0, 0], [2, 2, 1]]),                # the body, not the profile
                 (profile, 2, None),
                 (CSPrimitives.CSPrimPolygon(P, m, points=[[0, 1, 2], [0, 1, 2]], norm_dir='z', elevation=0), 1, None),
+                # on a line but for rounding (0.1*3 is not 0.3): a line
+                (CSPrimitives.CSPrimPolygon(P, m, points=[[0, 0.1, 0.3], [0, 0.1, 0.1*3]], norm_dir='z', elevation=0), 1, None),
                 (CSPrimitives.CSPrimSphericalShell(P, m, center=[0, 0, 0], radius=1, shell_width=0), 2, None),
                 (CSPrimitives.CSPrimCylindricalShell(P, m, start=[0, 0, 0], stop=[0, 0, 1], radius=1, shell_width=0), 2, None),
+                # a width that rounding loses is none either
+                (CSPrimitives.CSPrimSphericalShell(P, m, center=[0, 0, 0], radius=1, shell_width=0.1 + 0.2 - 0.3), 2, None),
+                (CSPrimitives.CSPrimCylindricalShell(P, m, start=[0, 0, 0], stop=[0, 0, 1], radius=1, shell_width=0.1 + 0.2 - 0.3),
+                 2, None),
                 # no axis: only the start point
                 (CSPrimitives.CSPrimCylinder(P, m, start=[0, 0, 0], stop=[0, 0, 0], radius=1), 0, [[0, 0, 0], [0, 0, 0]]),
                 (CSPrimitives.CSPrimWire(P, m, points=[[0], [0], [0]], radius=0.1), 3, [[-0.1]*3, [0.1]*3]),

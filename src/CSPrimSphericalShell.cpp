@@ -18,10 +18,13 @@
 #include <sstream>
 #include <iostream>
 #include <limits>
+#include <algorithm>
+#include <cmath>
 #include "tinyxml.h"
 #include "stdint.h"
 
 #include "CSPrimSphericalShell.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -62,8 +65,12 @@ void CSPrimSphericalShell::CalcBoundBox()
 		m_BoundBox[2*i]=center[i]-radius-shellwidth/2.0;
 		m_BoundBox[2*i+1]=center[i]+radius+shellwidth/2.0;
 	}
-	// without a width only the sphere's surface
-	if (shellwidth>0)
+	// without a width only the sphere's surface, also with a width up to 1e-12 of the largest
+	// coordinate: rounding loses it, and the two surfaces would fall together
+	double big = 0;
+	for (int n=0;n<6;++n)
+		big = std::max(big, std::fabs(m_BoundBox[n]));
+	if (shellwidth>1e-12*big)
 		m_Dimension = (radius+shellwidth/2.0>0) ? 3 : 0;
 	else
 		m_Dimension = (radius>0) ? 2 : 0;
@@ -130,4 +137,19 @@ void CSPrimSphericalShell::ShowPrimitiveStatus(std::ostream& stream)
 {
 	CSPrimSphere::ShowPrimitiveStatus(stream);
 	stream << "  Shell width: " << psShellWidth.GetValueString() << std::endl;
+}
+
+bool CSPrimSphericalShell::AddTriangles(CSTriangles& tri, double tol)
+{
+	const double* centre = m_Center.GetCartesianCoords();
+	// without a width (dimension 2) only the sphere at the radius
+	double r = psRadius.GetValue(), w = (GetDimension()==3) ? psShellWidth.GetValue() : 0;
+	if (tri.AddSphere(centre, r+w/2, tol)==0)
+		return false;
+	size_t ti = tri.GetNumTriangles();
+	// the tolerance scaled with the radius gives both spheres the same segments: their facets are
+	// parallel and never cross, however thin the shell
+	if ((w>0) && tri.AddSphere(centre, r-w/2, tol*(r-w/2)/(r+w/2)))
+		tri.Flip(ti);   // the inner surface faces the hollow
+	return true;
 }

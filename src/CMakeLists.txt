@@ -57,6 +57,7 @@ set(SOURCES
   CSObject.cpp
   CSPrimPoint.cpp
   CSPrimBox.cpp
+  CSTriangles.cpp
   CSPrimMultiBox.cpp
   CSPrimSphere.cpp
   CSPrimSphericalShell.cpp
@@ -90,6 +91,12 @@ set(SOURCES
 
 # CSXCAD library
 add_library( CSXCAD SHARED ${SOURCES} )
+
+# "on the line" is an exact zero of a difference of products, which a fused
+# multiply-add (the default of GCC and clang on ARM) rounds to something else
+if (NOT MSVC)
+  set_source_files_properties(CSTriangles.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+endif()
 
 TARGET_LINK_LIBRARIES( CSXCAD
   ${fparser_LIBRARIES}

@@ -50,6 +50,8 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	//! \sa CSPrimitives::GetTriangles
+	virtual bool AddTriangles(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	ParameterScalar psShellWidth;
 };

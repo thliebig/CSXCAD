@@ -22,6 +22,7 @@
 #include "stdint.h"
 
 #include "CSPrimWire.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -160,5 +161,22 @@ bool CSPrimWire::ReadFromXML(TiXmlNode &root)
 	TiXmlElement *elem = root.ToElement();
 	if (elem==NULL) return false;
 	if (ReadTerm(wireRadius,*elem,"WireRadius")==false) return false;
+	return true;
+}
+
+bool CSPrimWire::AddTriangles(CSTriangles& tri, double tol)
+{
+	double r = wireRadius.GetValue();
+	size_t np = GetNumberOfPoints();
+	if ((r<=0) || (np==0))
+		return false;
+	// a union of a sphere around every point and a cylinder along every segment, cf. IsInside()
+	for (size_t i=0;i<np;++i)
+	{
+		const double* p = points.at(i)->GetCartesianCoords();
+		tri.AddSphere(p, r, tol);
+		if (i+1<np)
+			tri.AddCylinder(p, points.at(i+1)->GetCartesianCoords(), 0, r, tol);
+	}
 	return true;
 }

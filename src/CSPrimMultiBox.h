@@ -58,6 +58,8 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	//! \sa CSPrimitives::GetTriangles
+	virtual bool AddTriangles(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	std::vector<ParameterScalar*> vCoords;
 };

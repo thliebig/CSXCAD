@@ -25,6 +25,7 @@
 #include "stdint.h"
 
 #include "CSPrimPolyhedron.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -61,6 +62,9 @@ struct CSPrimPolyhedronPrivate
 	//! the faces crossed by a ray from p in direction d: count and winding (+1 leaving through a
 	//! face's front); false if the ray passes too close to an edge or corner to tell
 	bool Cast(const double p[3], const double d[3], int& count, int& winding) const;
+	//! p inside, as IsInside() counts it (in the coordinates of the faces): within dist of a face, else
+	//! by rays
+	bool Inside(const double p[3], double dist) const;
 
 private:
 	int BuildNode(int start, int count);
@@ -340,6 +344,29 @@ bool CSPrimPolyhedronPrivate::Cast(const double p[3], const double d[3], int& co
 	return true;
 }
 
+bool CSPrimPolyhedronPrivate::Inside(const double p[3], double dist) const
+{
+	// the surface counts as inside; a little more than rounding errors always does
+	if (Near(p, std::max(dist, 1e-12*size)))
+		return true;
+
+	// rays in several directions until one passes clear of edges and corners;
+	// for an open surface the majority of three such rays
+	int votes[2] = {0,0};
+	int needed = closed ? 1 : 2;
+	bool last = false;
+	for (int r=0;r<NUM_RAYS;++r)
+	{
+		int count, winding;
+		if (!Cast(p, RAY_DIRS.d[r], count, winding))
+			continue;
+		last = oriented ? (winding!=0) : (count%2==1);
+		if (++votes[last ? 1 : 0]>=needed)
+			return last;
+	}
+	return last;
+}
+
 /*********************CSPrimPolyhedron********************************************************************/
 CSPrimPolyhedron::CSPrimPolyhedron(unsigned int ID, ParameterSet* paraSet, CSProperties* prop) : CSPrimitives(ID,paraSet,prop), d_ptr(new CSPrimPolyhedronPrivate)
 {
@@ -487,19 +514,8 @@ bool CSPrimPolyhedron::BuildTree()
 	// the edges between faces, by the points' coordinates (points may be given twice):
 	// closed if every edge has an even number of faces, oriented if they pass it
 	// as often one way as the other
-	std::vector<int> byCoord(m_Vertices.size());
-	for (size_t n=0;n<byCoord.size();++n)
-		byCoord[n] = (int)n;
-	const std::vector<vertex>& V = m_Vertices;
-	auto less = [&V](int a, int b) {return std::lexicographical_compare(V[a].coord, V[a].coord+3, V[b].coord, V[b].coord+3);};
-	std::sort(byCoord.begin(), byCoord.end(), less);
-	std::vector<int> id(m_Vertices.size());
-	for (size_t n=0, next=0;n<byCoord.size();++n)
-	{
-		if (n>0 && less(byCoord[n-1], byCoord[n]))
-			++next;
-		id[byCoord[n]] = (int)next;
-	}
+	size_t num_ids = 0;
+	std::vector<int> id = CoordinateIds(num_ids);
 	// every pass of a face along an edge: (smaller id, larger id, +1 from the smaller one, -1 back)
 	struct Pass {int a, b, dir;};
 	std::vector<Pass> passes;
@@ -552,6 +568,27 @@ bool CSPrimPolyhedron::BuildTree()
 	double diag[3] = {m_BoundBox[1]-m_BoundBox[0], m_BoundBox[3]-m_BoundBox[2], m_BoundBox[5]-m_BoundBox[4]};
 	P.size = std::sqrt(Dot(diag,diag));
 	return true;
+}
+
+std::vector<int> CSPrimPolyhedron::CoordinateIds(size_t& count) const
+{
+	std::vector<int> byCoord(m_Vertices.size());
+	for (size_t n=0;n<byCoord.size();++n)
+		byCoord[n] = (int)n;
+	const std::vector<vertex>& V = m_Vertices;
+	auto less = [&V](int a, int b) {return std::lexicographical_compare(V[a].coord, V[a].coord+3, V[b].coord, V[b].coord+3);};
+	std::sort(byCoord.begin(), byCoord.end(), less);
+	std::vector<int> id(m_Vertices.size());
+	count = 0;
+	for (size_t n=0;n<byCoord.size();++n)
+	{
+		if (n>0 && less(byCoord[n-1], byCoord[n]))
+			++count;
+		id[byCoord[n]] = (int)count;
+	}
+	if (!byCoord.empty())
+		++count;
+	return id;
 }
 
 int* CSPrimPolyhedron::GetFace(unsigned int n, unsigned int &numVertices)
@@ -614,24 +651,7 @@ bool CSPrimPolyhedron::IsInside(const double* Coord, double tol)
 	{
 		if ((m_BoundBox[2*n]-tol>pos[n]) || (m_BoundBox[2*n+1]+tol<pos[n])) return false;
 	}
-	if (P.Near(pos, tol))
-		return true;
-
-	// rays in several directions until one passes clear of edges and corners;
-	// for an open surface the majority of three such rays
-	int votes[2] = {0,0};
-	int needed = P.closed ? 1 : 2;
-	bool last = false;
-	for (int r=0;r<NUM_RAYS;++r)
-	{
-		int count, winding;
-		if (!P.Cast(pos, RAY_DIRS.d[r], count, winding))
-			continue;
-		last = P.oriented ? (winding!=0) : (count%2==1);
-		if (++votes[last ? 1 : 0]>=needed)
-			return last;
-	}
-	return last;
+	return P.Inside(pos, tol);
 }
 
 
@@ -724,4 +744,59 @@ void CSPrimPolyhedron::ShowPrimitiveStatus(std::ostream& stream)
 	stream << " Number of Faces: " << m_Faces.size() << std::endl;
 	stream << " Number of invalid Faces: " << m_InvalidFaces << std::endl;
 	stream << " Closed surface: " << (d_ptr->closed ? "yes" : "no") << ", consistently oriented: " << (d_ptr->oriented ? "yes" : "no") << std::endl;
+}
+
+bool CSPrimPolyhedron::AddTriangles(CSTriangles& tri, double tol)
+{
+	UNUSED(tol);
+	size_t t0 = tri.GetNumTriangles();
+	// one vertex per position, as BuildTree() counts them: points given twice join their faces
+	size_t count = 0;
+	std::vector<int> id = CoordinateIds(count);
+	std::vector<unsigned int> vid(count);
+	std::vector<bool> added(count, false);
+	for (size_t i=0;i<m_Vertices.size();++i)
+		if (!added[id[i]])
+		{
+			vid[id[i]] = tri.AddVertex(m_Vertices[i].coord);
+			added[id[i]] = true;
+		}
+	for (const face& f : m_Faces)
+	{
+		// BuildTree() left out faces with points that do not exist or without an area
+		if (!f.valid)
+			continue;
+		// the normal of the face as given (Newell), so that its orientation is kept
+		std::vector<unsigned int> ring(f.numVertex);
+		double n[3] = {0, 0, 0};
+		for (unsigned int k=0;k<f.numVertex;++k)
+		{
+			ring[k] = vid[id[f.vertices[k]]];
+			const double* p = m_Vertices[f.vertices[k]].coord;
+			const double* q = m_Vertices[f.vertices[(k+1)%f.numVertex]].coord;
+			n[0] += (p[1]-q[1])*(p[2]+q[2]);
+			n[1] += (p[2]-q[2])*(p[0]+q[0]);
+			n[2] += (p[0]-q[0])*(p[1]+q[1]);
+		}
+		tri.AddPolygon(ring, n, "a face of " + PrimTypeName + " (ID: " + std::to_string(uiID) + ")");
+	}
+	if (tri.GetNumTriangles()==t0)
+		return false;
+	// a closed surface is a body: each part of it turned so that the inside, as IsInside() counts it,
+	// lies behind it, which turns the wall of a cavity towards the cavity; asked just in front of and
+	// just behind the part's largest triangle, which lies exactly on the faces
+	if (GetDimension()==3)
+	{
+		const CSPrimPolyhedronPrivate& P = *d_ptr;
+		tri.OrientOutwards(t0, [&P](const double* c, const double* n, bool& in_front, bool& in_back) {
+			// beyond the inside test's 1e-12 of the size and the rounding of c, well within a thin wall
+			double big = std::max(std::fabs(c[0]), std::max(std::fabs(c[1]), std::fabs(c[2])));
+			double d = std::max(1e-9*P.size, 1e3*std::numeric_limits<double>::epsilon()*big);
+			double front[3] = {c[0]+d*n[0], c[1]+d*n[1], c[2]+d*n[2]};
+			double back[3] = {c[0]-d*n[0], c[1]-d*n[1], c[2]-d*n[2]};
+			in_front = P.Inside(front, 0);
+			in_back = P.Inside(back, 0);
+		});
+	}
+	return true;
 }

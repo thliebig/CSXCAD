@@ -52,6 +52,8 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	//! \sa CSPrimitives::GetTriangles
+	virtual bool AddTriangles(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	//start and stop coords defining the box
 	ParameterCoord m_Coords[2];

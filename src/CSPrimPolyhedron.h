@@ -75,7 +75,12 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	//! \sa CSPrimitives::GetTriangles
+	virtual bool AddTriangles(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
+	//! the points numbered by their coordinates, so that points given twice get the same number; \a count:
+	//! the number of distinct points
+	std::vector<int> CoordinateIds(size_t& count) const;
 	unsigned int m_InvalidFaces;
 	virtual void Invalidate();
 	std::vector<vertex> m_Vertices;

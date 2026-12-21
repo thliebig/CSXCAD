@@ -66,11 +66,24 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	//! \sa CSPrimitives::GetTriangles
+	virtual bool AddTriangles(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
-	//! the dimension of the points: 2 if they span an area, 1 for a line, 0 for a point or none
+	//! the dimension of the points: 2 if they span an area, 1 for a line, 0 for a point or none; as
+	//! CSTriangles::PolygonRegion() takes them, points closer than 1e-12 of their size (more far from the
+	//! origin) are one, and a point that close to a line is on it
 	int PointsDimension() const;
 	//! \a x, \a y (along (norm+1)%3 and (norm+2)%3) inside the polygon, or within \a tol of its edges
 	bool IsInsidePolygon(double x, double y, double tol) const;
+	//! the points of the polygon in its plane (\a u, \a v along (norm+1)%3 and (norm+2)%3) with the loops
+	//! around and the triangles of what IsInside() counts as inside, see CSTriangles::PolygonRegion()
+	bool Region(std::vector<double>& u, std::vector<double>& v, std::vector<std::vector<size_t>>& loops,
+	            std::vector<size_t>& tris) const;
+	//! the points of the polygon in its plane, \a u, \a v along (norm+1)%3 and (norm+2)%3
+	void Ring(std::vector<double>& u, std::vector<double>& v) const;
+	//! for points \a u, \a v on one line: \a i0 and \a i1, the two furthest apart, whose segment a closed
+	//! path through the points covers; false if they are one point
+	static bool LineEnds(const std::vector<double>& u, const std::vector<double>& v, size_t& i0, size_t& i1);
 	///Vector describing the polygon, x1,y1,x2,y2 ... xn,yn
 	std::vector<ParameterScalar> vCoords;
 	///The polygon plane normal direction

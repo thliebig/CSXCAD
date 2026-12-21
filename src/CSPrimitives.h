@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
+#include <vector>
 #include <atomic>
 
 #include "ParameterObjects.h"
@@ -54,6 +55,7 @@ class CSProperties; //include VisualProperties
 class TiXmlNode;
 class CSFunctionParser;
 class CSTransform;
+class CSTriangles;
 
 /*!
 	Calculate the distance of a point to a line (defined by start/stop coordinates).
@@ -136,6 +138,25 @@ public:
 	//! Check if the primitive is inside a given box (box must be specified in the bounding box coordinate system)
 	//! @return -1 if not, +1 if it is, 0 if unknown
 	virtual int IsInsideBox(const double*  boundbox);
+
+	//! Append the surface of this primitive as triangles: x, y, z of each vertex to \a vertices, three
+	//! indices into all of \a vertices for each triangle to \a triangles. Cartesian coordinates in drawing
+	//! units, with the transformation applied.
+	/*!
+	  A solid gives closed surfaces oriented outwards: the normal (b-a)x(c-a) of a triangle a, b, c points
+	  out of the solid, so the wall of a cavity faces the cavity, and the solid is where the winding number
+	  of the triangles is positive. A solid that is a union (a MultiBox, a wire, a profile turned across
+	  its axis) may give several closed surfaces that overlap. A 2D primitive gives an open surface that
+	  covers it once, also where its parts overlap.
+
+	  \a tol: the largest distance of a curved surface from its triangles, in drawing units, positive (0 or
+	  less gives the fewest segments, 16 per circle). Their number grows with the size over tol: a sphere
+	  of radius 1 takes about 10 M triangles at tol 1e-6. An arc gets at most 4096, so a tol below about
+	  1e-6 of the radius may not be met. Returns false, and appends nothing, if the primitive
+	  has no surface (a point or a curve) or cannot give one (user defined). Updates the primitive first
+	  if a setter invalidated it.
+	  */
+	bool GetTriangles(std::vector<double>& vertices, std::vector<unsigned int>& triangles, double tol);
 
 	//! Check whether this primitive was used. (--> IsInside() return true) \sa SetPrimitiveUsed
 	bool GetPrimitiveUsed() {return m_Primtive_Used.load(std::memory_order_relaxed);}
@@ -221,6 +242,11 @@ protected:
 	//! given where a primitive has them), its coordinate system, whether it is accurate and the dimension of
 	//! this primitive from its current values, and store them: the last step of Update(). \sa GetBoundBox
 	virtual void CalcBoundBox();
+	//! The surface of GetTriangles(), appended by a primitive that is up to date, in its own Cartesian
+	//! coordinates: GetTriangles() applies the transformation, and \a tol is the largest distance of a
+	//! curved surface from its triangles in these coordinates. False if it has none; GetTriangles() then
+	//! drops what was appended.
+	virtual bool AddTriangles(CSTriangles& tri, double tol) {UNUSED(tri);UNUSED(tol);return false;}
 
 	//! Apply (invers) transformation to the given coordinate in the given coordinate system
 	void TransformCoords(double* Coord, bool invers, CoordinateSystem cs_in) const;

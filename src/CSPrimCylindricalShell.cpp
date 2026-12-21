@@ -18,10 +18,13 @@
 #include <sstream>
 #include <iostream>
 #include <limits>
+#include <algorithm>
+#include <cmath>
 #include "tinyxml.h"
 #include "stdint.h"
 
 #include "CSPrimCylindricalShell.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -53,8 +56,12 @@ CSPrimCylindricalShell::~CSPrimCylindricalShell()
 void CSPrimCylindricalShell::CalcBoundBox()
 {
 	CSPrimCylinder::CalcBoundBox();
-	// without a width only the wall at the radius
-	if ((m_Dimension==3) && (psShellWidth.GetValue()<=0))
+	// without a width only the wall at the radius, also with a width up to 1e-12 of the largest
+	// coordinate: rounding loses it, and the two walls would fall together
+	double big = 0;
+	for (int n=0;n<6;++n)
+		big = std::max(big, std::fabs(m_BoundBox[n]));
+	if ((m_Dimension==3) && (psShellWidth.GetValue()<=1e-12*big))
 		m_Dimension = 2;
 }
 
@@ -136,4 +143,11 @@ void CSPrimCylindricalShell::ShowPrimitiveStatus(std::ostream& stream)
 {
 	CSPrimCylinder::ShowPrimitiveStatus(stream);
 	stream << "  Shell width: " << psShellWidth.GetValueString() << std::endl;
+}
+
+bool CSPrimCylindricalShell::AddTriangles(CSTriangles& tri, double tol)
+{
+	// without a width (dimension 2) only the wall at the radius
+	double r = psRadius.GetValue(), w = (GetDimension()==3) ? psShellWidth.GetValue() : 0;
+	return tri.AddCylinder(m_AxisCoords[0].GetCartesianCoords(), m_AxisCoords[1].GetCartesianCoords(), r-w/2, r+w/2, tol)>0;
 }

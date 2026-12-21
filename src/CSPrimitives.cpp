@@ -19,10 +19,13 @@
 #include <iostream>
 #include <limits>
 #include <utility>
+#include <algorithm>
+#include <cmath>
 #include "tinyxml.h"
 #include "stdint.h"
 
 #include "CSPrimitives.h"
+#include "CSTriangles.h"
 
 #include "CSProperties.h"
 #include "CSFunctionParser.h"
@@ -284,6 +287,68 @@ void CSPrimitives::ShowPrimitiveStatus(std::ostream& stream)
 	}
 	else
 		stream << "  Transform: None" << std::endl;
+}
+
+namespace
+{
+//! the largest singular value of the linear part of a 4x4 matrix: the square root of the largest
+//! eigenvalue of S = A^T A, in closed form for a symmetric 3x3 matrix
+double LargestStretch(const double* M)
+{
+	double S[3][3];
+	for (int i=0;i<3;++i)
+		for (int j=0;j<3;++j)
+			S[i][j] = M[i]*M[j] + M[4+i]*M[4+j] + M[8+i]*M[8+j];
+	double p1 = S[0][1]*S[0][1] + S[0][2]*S[0][2] + S[1][2]*S[1][2];
+	double q = (S[0][0]+S[1][1]+S[2][2])/3;
+	double lmax;
+	if (p1==0)
+		lmax = std::max(S[0][0], std::max(S[1][1], S[2][2]));
+	else
+	{
+		double p2 = (S[0][0]-q)*(S[0][0]-q) + (S[1][1]-q)*(S[1][1]-q) + (S[2][2]-q)*(S[2][2]-q) + 2*p1;
+		double p = std::sqrt(p2/6);
+		double B[3][3];
+		for (int i=0;i<3;++i)
+			for (int j=0;j<3;++j)
+				B[i][j] = (S[i][j] - ((i==j) ? q : 0))/p;
+		double r = (B[0][0]*(B[1][1]*B[2][2]-B[1][2]*B[2][1]) - B[0][1]*(B[1][0]*B[2][2]-B[1][2]*B[2][0])
+		            + B[0][2]*(B[1][0]*B[2][1]-B[1][1]*B[2][0]))/2;
+		r = std::max(-1.0, std::min(1.0, r));
+		lmax = q + 2*p*std::cos(std::acos(r)/3);
+	}
+	return std::sqrt(std::max(lmax, 0.0));
+}
+
+//! the tolerance tol of a surface (its largest distance from the true one, in the global coordinates)
+//! in the coordinates before the transformation t, which stretches a distance by at most its largest
+//! singular value
+double SurfaceTolerance(CSTransform* t, double tol)
+{
+	if ((t==NULL) || (tol<=0))
+		return tol;
+	double stretch = LargestStretch(t->GetMatrix());
+	return (stretch>0) ? tol/stretch : tol;
+}
+}
+
+bool CSPrimitives::GetTriangles(std::vector<double>& vertices, std::vector<unsigned int>& triangles, double tol)
+{
+	// up to date first, as IsInside(); a point or a curve has no surface
+	if (GetDimension()<2)
+		return false;
+	// appended to the given vectors, taken over for it, so that the indices count from their start
+	CSTriangles tri;
+	tri.Swap(vertices, triangles);
+	size_t v0 = tri.GetNumVertices(), t0 = tri.GetNumTriangles();
+	// built in the primitive's own coordinates, then transformed
+	bool ok = AddTriangles(tri, SurfaceTolerance(m_Transform, tol));
+	if (ok)
+		tri.Transform(m_Transform, v0, t0);
+	else
+		tri.Truncate(v0, t0);
+	tri.Swap(vertices, triangles);
+	return ok;
 }
 
 double CSPrimitives::LocalTolerance(double tol) const

@@ -229,6 +229,46 @@ class CSPrimitives:
         bool
             True if inside; the surface counts as inside.
         """
+    def GetTriangles(self, tol: float) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.uint32]] | None:
+        """
+        Get the surface of this primitive as triangles, with its
+        transformation applied.
+
+        A solid gives closed surfaces oriented outwards (the normal
+        (b-a)x(c-a) of a triangle a, b, c points out of it; a union such as
+        a multi box may give several closed surfaces that overlap), a 2D
+        primitive an open surface.
+
+        Parameters
+        ----------
+        tol : float
+            The largest distance of a curved surface from its triangles, in
+            drawing units, positive; 0 or less gives the fewest segments,
+            16 per circle. Their number grows with the size over tol: a
+            sphere of radius 1 takes about 10 million triangles at 1e-6.
+            An arc gets at most 4096 segments, so a tolerance below about
+            1e-6 of the radius may not be met.
+
+        Returns
+        -------
+        tuple of numpy.ndarray, or None
+            The vertices, shape (N, 3), Cartesian, in drawing units, and the
+            triangles, shape (M, 3), as indices into the vertices. None if
+            the primitive has no surface: a point, a curve, a box with fewer
+            than two extents, a primitive of zero size, or a user-defined
+            one.
+
+        Examples
+        --------
+        >>> from CSXCAD import ContinuousStructure
+        >>> csx = ContinuousStructure()
+        >>> box = csx.AddMetal('pec').AddBox([0, 0, 0], [1, 2, 3])
+        >>> surface = box.GetTriangles(1e-3)
+        >>> if surface is not None:
+        ...     verts, tris = surface
+        ...     print(tris.shape)
+        (12, 3)
+        """
     def GetPrimitiveUsed(self) -> bool:
         """
         Get the used flag, which a solver sets for primitives it has found
