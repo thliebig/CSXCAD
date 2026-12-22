@@ -43,9 +43,11 @@ cmake_install.cmake
 install_manifest.txt
 localConfig.cmake
 
-# AI assistant configuration files (each contributor may maintain their own)
+# AI assistant configuration files (each contributor may maintain their own),
+# except the skills of this project
 CLAUDE.md
-.claude*
+.claude/*
+!.claude/skills/
 .cursor*
 .windsurf*
 .copilot*
