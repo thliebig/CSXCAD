@@ -224,11 +224,18 @@ int CSPrimitives::IsInsideBox(const double *boundbox)
 
 	for (int i=0;i<3;++i)
 	{
-		int d_l = 2*i;
-		int d_u = d_l+1;
-		if ((boundbox[d_l]<m_BoundBox[d_l]) && (boundbox[d_l]<m_BoundBox[d_u]) && (boundbox[d_u]<m_BoundBox[d_l]) && (boundbox[d_u]<m_BoundBox[d_u]))
-			return -1;
-		if ((boundbox[d_l]>m_BoundBox[d_l]) && (boundbox[d_l]>m_BoundBox[d_u]) && (boundbox[d_u]>m_BoundBox[d_l]) && (boundbox[d_u]>m_BoundBox[d_u]))
+		double lower = std::min(m_BoundBox[2*i], m_BoundBox[2*i+1]);
+		double upper = std::max(m_BoundBox[2*i], m_BoundBox[2*i+1]);
+		double box_l = std::min(boundbox[2*i], boundbox[2*i+1]);
+		double box_u = std::max(boundbox[2*i], boundbox[2*i+1]);
+		if ((i==1) && (m_BoundBox_CoordSys==CYLINDRICAL))
+		{
+			// an angle repeats every full turn: the first one that does not end below the box
+			double turn = 2*PI*std::ceil((box_l-upper)/(2*PI));
+			lower += turn;
+			upper += turn;
+		}
+		if ((upper<box_l) || (lower>box_u))
 			return -1;
 	}
 	return 1;

@@ -17,7 +17,8 @@
 
 /*
   Test that GetPrimitivesByBoundBox() finds what IsInside() accepts: also a
-  primitive that only the drawing tolerance brings into the box.
+  primitive that only the drawing tolerance or a full turn of the angle brings
+  into the box.
 
   Build with -DCSXCAD_BUILD_TESTS=ON and run it through ctest:
 
@@ -71,6 +72,17 @@ int main()
 	CHECK(Found(CYLINDRICAL, fan, inner, tol), "the angle of the tolerance must follow from the smallest radius");
 	CHECK(!Found(CYLINDRICAL, fan, outer, tol), "at a large radius the tolerance is a small angle");
 	CHECK(Found(CYLINDRICAL, fan, axis, tol), "at the axis any angle is within the tolerance");
+
+	// an angle repeats every full turn
+	const double pi = 3.14159265358979323846;
+	const double sector[6] = {0,10, -0.5,-0.2, 0,10};
+	const double same[6] = {4,6, 2*pi-0.4,2*pi-0.3, 4,6};
+	const double other[6] = {4,6, 0.1,2*pi-0.6, 4,6};
+	const double turns[6] = {4,6, -4*pi-0.4,-4*pi-0.3, 4,6};
+	CHECK(Found(CYLINDRICAL, sector, same, tol), "a sector at a negative angle must be found a full turn further");
+	CHECK(Found(CYLINDRICAL, sector, turns, tol), "a sector must be found some turns away");
+	CHECK(!Found(CYLINDRICAL, sector, other, tol), "a sector must be left out of a box in the rest of the turn");
+	CHECK(!Found(CARTESIAN, sector, same, tol), "y does not repeat");
 
 	if (fails)
 	{

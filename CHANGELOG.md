@@ -93,6 +93,9 @@ there are unreleased changes. It becomes the next release entry.
   coordinates (`CoordSystem=1`) were tested as if the mesh were Cartesian,
   so the geometry came out wrong; the XML they wrote, and with it a file read
   back, was right.
+- In a cylindrical mesh a box, or the part of it, given at angles outside of
+  the mesh was lost, e.g. one from -20 to 20 degrees in a mesh from 0 to 360:
+  the part below 0 was missing.
 - A user-defined primitive tested from several threads at once could give
   wrong results.
 - Python: a primitive whose arguments are rejected, e.g. `AddBox()` with two
