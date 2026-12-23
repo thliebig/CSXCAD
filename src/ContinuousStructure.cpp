@@ -230,10 +230,26 @@ std::vector<CSPrimitives*>  ContinuousStructure::GetPrimitivesByBoundBox(const d
 {
 	std::vector<CSPrimitives*> out_list;
 	std::vector<CSPrimitives*> prims =this->GetAllPrimitives(sorted, type);
+
+	// IsInside() accepts a point within the drawing tolerance of a primitive, so must the box
+	double tol[3] = {dDrawingTol, dDrawingTol, dDrawingTol};
+	if (m_MeshType==CYLINDRICAL)
+	{
+		// the largest angle the tolerance covers in the box; close to the axis any angle
+		double r = (boundbox[0]*boundbox[1]>0) ? std::min(std::fabs(boundbox[0]), std::fabs(boundbox[1])) : 0;
+		tol[1] = (r>dDrawingTol) ? dDrawingTol/r : 2*PI;
+	}
+	double box[6];
+	for (int n=0;n<3;++n)
+	{
+		box[2*n]   = std::min(boundbox[2*n], boundbox[2*n+1]) - tol[n];
+		box[2*n+1] = std::max(boundbox[2*n], boundbox[2*n+1]) + tol[n];
+	}
+
 	for (size_t j=0;j<prims.size();++j)
 	{
 		// add primitive to list of IsInside reports 0 or 1 (unknown or true)
-		if (prims.at(j)->IsInsideBox(boundbox)>=0)
+		if (prims.at(j)->IsInsideBox(box)>=0)
 			out_list.push_back(prims.at(j));
 	}
 	return out_list;

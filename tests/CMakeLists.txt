@@ -9,6 +9,7 @@ set(TESTS
   test_csobject
   test_csrectgrid
   test_cstransform
+  test_primlookup
 )
 
 foreach(test ${TESTS})

@@ -143,7 +143,7 @@ public:
 	//! Get a primitives array of a certian type
 	std::vector<CSPrimitives*>  GetPrimitivesByType(CSPrimitives::PrimitiveType type);
 
-	//! Get a primitives array inside a bounding box and with a certian property type (default is any)
+	//! Get a primitives array inside a bounding box, or within the drawing tolerance of it, and with a certain property type (default is any)
 	std::vector<CSPrimitives*>  GetPrimitivesByBoundBox(const double* boundbox, bool sorted=false, CSProperties::PropertyType type=CSProperties::ANY);
 
 	//! Get the internal index of the property.
