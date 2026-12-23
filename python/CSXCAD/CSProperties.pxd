@@ -192,6 +192,10 @@ cdef class CSPropLumpedElement(CSProperties):
 cdef extern from "CSXCAD/CSPropMetal.h":
     cdef cppclass _CSPropMetal "CSPropMetal" (_CSProperties):
             _CSPropMetal(_ParameterSet*) except +
+            void SetSeamless(bool val)
+            void UnsetSeamless()
+            bool IsSeamlessSet()
+            bool GetSeamless()
 
 cdef class CSPropMetal(CSProperties):
     pass

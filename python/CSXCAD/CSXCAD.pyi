@@ -476,7 +476,7 @@ class ContinuousStructure:
         >>> res.GetResistance(), res.GetDirection()
         (50.0, 2)
         """
-    def AddMetal(self, name: str, *, color: Color | None = None, alpha: int = 255) -> CSPropMetal:
+    def AddMetal(self, name: str, *, seamless: bool | None = None, color: Color | None = None, alpha: int = 255) -> CSPropMetal:
         """
         Add a metal, a perfect electric conductor (PEC). For a conductor with
         finite conductivity see `AddConductingSheet`, or `AddMaterial` with
@@ -486,6 +486,10 @@ class ContinuousStructure:
         ----------
         name : str
             The name of the property.
+        seamless : bool, optional
+            True: the surface has no gaps when it is meshed, what is connected
+            stays connected; a sheet stays open at its rim, a solid is closed.
+            False: gaps are accepted. None, the default: up to the solver.
         color : str or sequence of int, optional
             Fill and edge colour for display.
         alpha : int
@@ -504,7 +508,7 @@ class ContinuousStructure:
         >>> pec.GetQtyPrimitives()
         1
         """
-    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
+    def AddConductingSheet(self, name: str, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, seamless: bool | None = None, color: Color | None = None, alpha: int = 255) -> CSPropConductingSheet:
         """
         Add a conductor with finite conductivity, e.g. copper. For a perfect
         conductor see `AddMetal`; `AddMaterial` with `kappa` describes a
@@ -525,6 +529,10 @@ class ContinuousStructure:
             Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
             fixed relation to Rq. How it is modelled, if at all, is up to
             the solver.
+        seamless : bool, optional
+            True: the surface has no gaps when it is meshed, what is connected
+            stays connected; a sheet stays open at its rim, a solid is closed.
+            False: gaps are accepted. None, the default: up to the solver.
         color : str or sequence of int, optional
             Fill and edge colour for display.
         alpha : int

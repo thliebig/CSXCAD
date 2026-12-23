@@ -96,7 +96,7 @@ bool CSPropConductingSheet::Write2XML(TiXmlNode& root, bool parameterised, bool 
 
 bool CSPropConductingSheet::ReadFromXML(TiXmlNode &root)
 {
-	if (CSProperties::ReadFromXML(root)==false) return false;
+	if (CSPropMetal::ReadFromXML(root)==false) return false;
 
 	TiXmlElement* prop=root.ToElement();
 	if (prop==NULL) return false;

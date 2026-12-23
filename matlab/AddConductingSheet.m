@@ -14,6 +14,8 @@ function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 %                   For a Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra;
 %                   Rz has no fixed relation to Rq. How the roughness is
 %                   modelled, if at all, is up to the solver.
+% - 'Seamless':     1: the surface has no gaps when it is meshed, 0: gaps
+%                   are accepted, not given: up to the solver, see AddMetal
 %
 % Hint:
 %   Set the conductivity to 0 to fall back to a perfect metal (AddMetal)
@@ -37,7 +39,13 @@ function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 
 % fall back to ideal pec for a zero conductivity
 if (conductivity==0)
-    CSX = AddMetal(CSX,name);
+    args = {};
+    for n=1:2:numel(varargin)
+        if strcmp(varargin{n},'Seamless')
+            args = varargin(n:n+1);
+        end
+    end
+    CSX = AddMetal(CSX,name,args{:});
     return;
 end
 

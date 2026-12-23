@@ -23,6 +23,7 @@ CSPropMetal::CSPropMetal(ParameterSet* paraSet) : CSProperties(paraSet) {Type=ME
 CSPropMetal::CSPropMetal(CSPropMetal* prop, bool copyPrim) : CSProperties(prop, copyPrim)
 {
 	Type=METAL;
+	m_Seamless = prop->m_Seamless;
 }
 CSPropMetal::CSPropMetal(unsigned int ID, ParameterSet* paraSet) : CSProperties(ID,paraSet) {Type=METAL;}
 CSPropMetal::~CSPropMetal() {}
@@ -33,10 +34,31 @@ bool CSPropMetal::Write2XML(TiXmlNode& root, bool parameterised, bool sparse)
 	TiXmlElement* prop=root.ToElement();
 	if (prop==NULL) return false;
 
+	if (IsSeamlessSet())
+		prop->SetAttribute("Seamless",m_Seamless);
+
 	return true;
 }
 
 bool CSPropMetal::ReadFromXML(TiXmlNode &root)
 {
-	return CSProperties::ReadFromXML(root);
+	if (CSProperties::ReadFromXML(root)==false) return false;
+	TiXmlElement* prop=root.ToElement();
+	if (prop==NULL) return false;
+
+	UnsetSeamless();
+	int val=0;
+	int EC = prop->QueryIntAttribute("Seamless",&val);
+	if ((EC==TIXML_SUCCESS) && ((val==0) || (val==1)))
+		SetSeamless(val==1);
+	else if (EC!=TIXML_NO_ATTRIBUTE)
+		std::cerr << "CSPropMetal::ReadFromXML: Warning: Seamless of \"" << GetName() << "\" must be 0 or 1. Ignored." << std::endl;
+
+	return true;
+}
+
+void CSPropMetal::ShowPropertyStatus(std::ostream& stream)
+{
+	CSProperties::ShowPropertyStatus(stream);
+	stream << "  Seamless: " << (IsSeamlessSet() ? (GetSeamless() ? "yes" : "no") : "not set") << std::endl;
 }

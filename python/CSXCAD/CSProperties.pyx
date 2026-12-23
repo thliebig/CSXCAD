@@ -1629,7 +1629,7 @@ cdef class CSPropMetal(CSProperties):
     :class:`CSPropConductingSheet` or a :class:`CSPropMaterial` with
     `kappa`.
     """
-    def __init__(self, ParameterSet pset, *, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
+    def __init__(self, ParameterSet pset, *, seamless: bool | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
         """
         Create a metal; ``csx.AddMetal(name)`` does the same and adds it to
         the structure.
@@ -1638,6 +1638,10 @@ cdef class CSPropMetal(CSProperties):
         ----------
         pset : ParameterSet
             Parameter set, for values given as expressions.
+        seamless : bool, optional
+            True: the surface has no gaps when it is meshed, what is connected
+            stays connected; a sheet stays open at its rim, a solid is closed.
+            False: gaps are accepted. None, the default: up to the solver.
         name : str, optional
             The name of the property.
         color : str or sequence of int, optional
@@ -1653,7 +1657,44 @@ cdef class CSPropMetal(CSProperties):
         if not self.thisptr:
             _check_pset(pset)
             self.thisptr = <_CSProperties*> new _CSPropMetal(pset.thisptr)
+        if seamless is not None:
+            self.SetSeamless(seamless)
         super(CSPropMetal, self).__init__(pset, name=name, color=color, alpha=alpha)
+
+    def _repr_items(self):
+        seamless = self.GetSeamless()
+        return [] if seamless is None else [f'seamless={seamless}']
+
+    def SetSeamless(self, val: bool | None) -> None:
+        """
+        Set whether the surface must have no gaps when it is meshed.
+
+        Parameters
+        ----------
+        val : bool or None
+            True: the surface has no gaps, what is connected stays connected;
+            a sheet stays open at its rim, a solid is closed. False: gaps are
+            accepted. None: up to the solver.
+        """
+        if val is None:
+            (<_CSPropMetal*>self._ptr()).UnsetSeamless()
+        elif val in (0, 1):
+            (<_CSPropMetal*>self._ptr()).SetSeamless(val)
+        else:
+            raise ValueError(f'seamless must be True, False or None, not {val!r}')
+
+    def GetSeamless(self) -> bool | None:
+        """
+        Get whether the surface must have no gaps when it is meshed.
+
+        Returns
+        -------
+        bool or None
+            True or False as set, None if it is up to the solver.
+        """
+        if not (<_CSPropMetal*>self._ptr()).IsSeamlessSet():
+            return None
+        return (<_CSPropMetal*>self._ptr()).GetSeamless()
 
 ###############################################################################
 cdef class CSPropConductingSheet(CSPropMetal):
@@ -1669,7 +1710,7 @@ cdef class CSPropConductingSheet(CSPropMetal):
     :class:`CSPropMaterial` with `kappa` describes a conductor with finite
     conductivity too, as a lossy medium.
     """
-    def __init__(self, ParameterSet pset, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
+    def __init__(self, ParameterSet pset, *, conductivity: float | None = None, thickness: float | None = None, roughness: float | None = None, seamless: bool | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
         """
         Create a conductor with finite conductivity;
         ``csx.AddConductingSheet(name, ...)`` does the same and adds it to the
@@ -1689,6 +1730,10 @@ cdef class CSPropConductingSheet(CSPropMetal):
             in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
             Gaussian profile Rq = sqrt(pi/2)*Ra, about 1.25*Ra; Rz has no
             fixed relation to Rq.
+        seamless : bool, optional
+            True: the surface has no gaps when it is meshed, what is connected
+            stays connected; a sheet stays open at its rim, a solid is closed.
+            False: gaps are accepted. None, the default: up to the solver.
         name : str, optional
             The name of the property.
         color : str or sequence of int, optional
@@ -1711,13 +1756,13 @@ cdef class CSPropConductingSheet(CSPropMetal):
             self.SetThickness(thickness)
         if roughness is not None:
             self.SetRoughness(roughness)
-        super(CSPropConductingSheet, self).__init__(pset, name=name, color=color, alpha=alpha)
+        super(CSPropConductingSheet, self).__init__(pset, seamless=seamless, name=name, color=color, alpha=alpha)
 
     def _repr_items(self):
         items = [f'conductivity={_fmt(self.GetConductivity())}', f'thickness={_fmt(self.GetThickness())}']
         if self.GetRoughness() != 0:
             items.append(f'roughness={_fmt(self.GetRoughness())}')
-        return items
+        return items + super(CSPropConductingSheet, self)._repr_items()
 
     def SetConductivity(self, val: float) -> None:
         """

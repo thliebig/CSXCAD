@@ -125,6 +125,18 @@ class TestXMLRoundTrip(unittest.TestCase):
             self.assertNotIn('Roughness', f.read())
         self.assertEqual(p2.GetRoughness(), 0)
 
+    def test_seamless(self):
+        for val in (True, False, None):
+            self.csx.AddMetal('metal_%s' % val, seamless=val)
+            self.csx.AddConductingSheet('sheet_%s' % val, conductivity=56e6, thickness=18e-6, seamless=val)
+        csx2 = self._roundtrip()
+        for val in (True, False, None):
+            self.assertIs(self._prop(csx2, 'metal_%s' % val).GetSeamless(), val)
+            self.assertIs(self._prop(csx2, 'sheet_%s' % val).GetSeamless(), val)
+        # not set writes nothing, so files without it stay as they are
+        with open(self.fn) as f:
+            self.assertEqual(f.read().count('Seamless='), 4)
+
     # ==================================================================
     # CSPropLumpedElement
     # ==================================================================

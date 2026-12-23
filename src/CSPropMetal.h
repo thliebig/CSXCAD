@@ -22,6 +22,9 @@
 //! Continuous Structure Metal Property
 /*!
   This Property defines a metal property (aka. PEC).
+
+  Seamless asks for a surface without gaps when the conductor is meshed: what is connected stays connected. A
+  sheet stays open at its rim, a solid is closed. If it is not set, this is up to the solver.
   */
 class CSXCAD_EXPORT CSPropMetal : public CSProperties
 {
@@ -41,4 +44,18 @@ public:
 
 	virtual bool Write2XML(TiXmlNode& root, bool parameterised=true, bool sparse=false);
 	virtual bool ReadFromXML(TiXmlNode &root);
+
+	//! Set whether the surface must have no gaps when it is meshed
+	void SetSeamless(bool val) {m_Seamless = val ? 1 : 0;}
+	//! Leave it to the solver whether the surface may have gaps (default)
+	void UnsetSeamless() {m_Seamless = -1;}
+	//! Check whether seamless is set, on or off
+	bool IsSeamlessSet() const {return m_Seamless>=0;}
+	//! Get whether the surface must have no gaps when it is meshed, or the given default of the solver if this is not set
+	bool GetSeamless(bool solverDefault=false) const {return IsSeamlessSet() ? (m_Seamless==1) : solverDefault;}
+
+	virtual void ShowPropertyStatus(std::ostream& stream);
+
+protected:
+	int m_Seamless = -1; // 0: off, 1: on, -1: not set
 };

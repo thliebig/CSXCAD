@@ -211,6 +211,20 @@ class Test_CSPrimMethods(unittest.TestCase):
         self.assertEqual( prop2.GetType(), CSProperties.PropertyType.METAL)
         self.assertEqual( prop2.GetTypeString(), 'Metal')
 
+    def test_seamless(self):
+        prop = CSProperties.CSPropMetal(self.pset)
+        self.assertIsNone(prop.GetSeamless())       # not set is not False
+        self.assertNotIn('seamless', repr(prop))
+        for val in (True, False, None):
+            prop.SetSeamless(val)
+            self.assertIs(prop.GetSeamless(), val)
+            self.assertIs(prop.copy().GetSeamless(), val)
+        with self.assertRaises(ValueError):
+            prop.SetSeamless('yes')
+        sheet = CSProperties.CSPropConductingSheet(self.pset, conductivity=56e6, thickness=35e-6, seamless=True)
+        self.assertIs(sheet.copy().GetSeamless(), True)
+        self.assertIn('seamless=True', repr(sheet))
+
     def test_material(self):
         prop = CSProperties.CSPropMaterial(self.pset, epsilon = 5.0)
 

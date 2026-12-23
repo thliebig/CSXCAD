@@ -30,6 +30,10 @@ there are unreleased changes. It becomes the next release entry.
   Python: closed and oriented outwards for a solid, curved surfaces within a
   given tolerance, the transformation applied. Polygons whose edges touch or
   cross come out as `IsInside()` counts them.
+- `Metal` and `ConductingSheet` can be marked as seamless: the surface has
+  no gaps when it is meshed, a sheet stays open at its rim, a solid is
+  closed. `AddMetal(..., seamless=True)` in Python, `'Seamless',1` in Matlab;
+  not set, it is up to the solver, and the XML stays as before.
 - `CSPropDiscMaterial::GetPolyDataModel()` returns the discrete-material
   surface as plain point and quad arrays, in structure coordinates or in the
   mesh coordinates of the data file, and as numpy arrays in Python.
