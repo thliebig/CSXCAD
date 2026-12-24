@@ -93,7 +93,9 @@ public:
 	void Transform(CSTransform* transform, size_t first_vertex=0, size_t first_triangle=0);
 
 	//! number of segments for an arc of \a angle (rad) and \a radius whose chords stay within \a tol
-	//! of it, at least 16 for a full circle (proportionally fewer for a part of it), at most 4096
+	//! of it: 16 for a full circle (proportionally fewer for a part of it), 32, 64, ... up to 4096. So the
+	//! corners of a circle are also corners of a larger one around the same axis, which therefore encloses it,
+	//! however little larger it is (a wall made of two bodies). That needs full circles to begin at the angle 0
 	static unsigned int ArcSegments(double angle, double radius, double tol);
 	//! whether the angle \a da (rad) is a full turn or more, give or take rounding
 	static bool FullTurn(double da);

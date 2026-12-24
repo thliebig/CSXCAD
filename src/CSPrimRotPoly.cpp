@@ -369,6 +369,8 @@ bool CSPrimRotPoly::AddTriangles(CSTriangles& tri, double tol)
 				continue;
 		}
 		bool sfull = full && (side*shorter<=0);
+		if (sfull)
+			b0 = 0;      // see CSTriangles::ArcSegments()
 		unsigned int ns = (db>0) ? CSTriangles::ArcSegments(db, vmax, tol) : 0;
 		size_t nang = sfull ? ns : ns+1;
 		// what IsInside() counts as inside of the profile on this side: the loops around it are turned,

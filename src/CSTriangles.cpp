@@ -1060,14 +1060,14 @@ void CSTriangles::Transform(CSTransform* transform, size_t first_vertex, size_t 
 unsigned int CSTriangles::ArcSegments(double angle, double radius, double tol)
 {
 	angle = std::fabs(angle);
-	double n = std::ceil(16*angle/(2*M_PI) - 1e-9);
+	double n = std::max(1.0, std::ceil(16*angle/(2*M_PI) - 1e-9));
 	if ((radius>0) && (tol>0) && (tol<radius))
 	{
 		// the chord of an arc of dphi deviates from it by radius*(1-cos(dphi/2))
-		double dphi = 2*std::acos(1 - tol/radius);
-		n = std::max(n, std::ceil(angle/dphi - 1e-9));
+		const double least = angle/(2*std::acos(1 - tol/radius)) - 1e-9;
+		while ((n<least) && (2*n<=4096))      // a sphere, with half as many rings, stays below 17 M triangles
+			n *= 2;
 	}
-	n = std::min(std::max(n, 1.0), 4096.0);   // a sphere, with half as many rings, stays below 17 M triangles
 	return (unsigned int)n;
 }
 
@@ -1132,7 +1132,10 @@ int CSTriangles::AddCylindricalBox(const double start[3], const double stop[3], 
 	double da = a1-a0;
 	bool full = FullTurn(da);
 	if (full)
+	{
+		a0 = 0;      // see ArcSegments()
 		da = 2*M_PI;
+	}
 	bool dr = r1>r0, dz = z[1]>z[0], has_a = (da>0) && (r1>0);
 	int dim = (dr ? 1 : 0) + (dz ? 1 : 0) + (has_a ? 1 : 0);
 	if (dim<2)

@@ -151,7 +151,7 @@ public:
 
 	  \a tol: the largest distance of a curved surface from its triangles, in drawing units, positive (0 or
 	  less gives the fewest segments, 16 per circle). Their number grows with the size over tol: a sphere
-	  of radius 1 takes about 10 M triangles at tol 1e-6. An arc gets at most 4096, so a tol below about
+	  of radius 1 takes about 17 M triangles at tol 1e-6. An arc gets at most 4096, so a tol below about
 	  1e-6 of the radius may not be met. Returns false, and appends nothing, if the primitive
 	  has no surface (a point or a curve) or cannot give one (user defined). Updates the primitive first
 	  if a setter invalidated it.

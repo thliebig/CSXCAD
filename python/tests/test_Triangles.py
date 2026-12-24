@@ -159,6 +159,28 @@ class Test_Triangles(unittest.TestCase):
         verts, tris = csx.AddMetal('m').AddSphere([1, math.pi/2, 0], 0.5).GetTriangles(TOL)
         np.testing.assert_allclose(verts.mean(0), [0, 1, 0], atol=1e-9)
 
+    def test_nested(self):
+        # a body smaller than another one around the same axis, by less than the tolerance, stays inside of
+        # its triangles
+        m, CYL, tol = self.m, CoordinateSystem.CYLINDRICAL, 0.02
+        def polar(r, h):
+            box = m.AddBox([0, 0.3, -h], [r, 0.3 + 2*math.pi, h])
+            box.SetCoordinateSystem(CYL)
+            return box
+        shapes = [lambda r, h: m.AddCylinder([0, 0, -h], [0, 0, h], r),
+                  lambda r, h: m.AddCylinder([0, 0, h], [0, 0, -h], r),
+                  polar,
+                  lambda r, h: m.AddRotPoly([[-h, h, h, -h], [0, 0, r, r]], 'y', 0, 'z', [0.2, 0.2 + 2*math.pi])]
+        pairs = [(a, b) for a in shapes for b in shapes]
+        pairs.append((lambda r, h: m.AddSphere([0, 0, 0], r), )*2)
+        for r in np.linspace(1, 3, 21):
+            for outer, inner in pairs:
+                v, t = outer(r, 1).GetTriangles(tol)
+                w = inner(r - tol/10, 0.9).GetTriangles(tol)[0]
+                n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+                # behind the planes of all triangles, the outer body is convex
+                self.assertLess((n @ w.T - (n*v[t[:, 0]]).sum(1)[:, None]).max(), 0)
+
     def test_tolerance(self):
         # a tolerance out of reach: 4096 segments with two vertices each, and the centres of the caps
         self.assertEqual(len(self.m.AddCylinder([0, 0, 0], [0, 0, 1], 1).GetTriangles(1e-12)[0]), 2*4096 + 2)
