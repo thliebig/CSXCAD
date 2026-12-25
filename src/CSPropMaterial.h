@@ -102,6 +102,9 @@ protected:
 	void SetValue(double val, ParameterScalar *ps, int ny);
 	int SetValue(std::string val, ParameterScalar *ps, int ny);
 
+	//! Read the values of the three directions, \a val if not given. A single value, and the first one of an isotropic material, holds for all.
+	bool ReadMaterialTerm(ParameterScalar PS[3], TiXmlElement &elem, const std::string &attr, double val=0.0);
+
 	virtual void Init();
 	//electro-magnetic properties
 	ParameterScalar Epsilon[3],Mue[3],Kappa[3],Sigma[3];

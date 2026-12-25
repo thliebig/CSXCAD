@@ -105,6 +105,42 @@ class TestXMLRoundTrip(unittest.TestCase):
         np.testing.assert_array_almost_equal(m2.GetMaterialProperty('mue'),     [1.1, 1.2, 1.3])
         self.assertEqual(m2.GetMaterialWeight('epsilon'), ['x', 'y', 'z'])
 
+    def test_material_directions(self):
+        # as the Matlab interface writes it: one value holds for all
+        # directions (for an excitation only for x), and three that differ
+        # are anisotropic, unless the file says otherwise
+        with open(self.fn, 'w') as f:
+            f.write("""<ContinuousStructure CoordSystem="0"><Properties>
+                <Material Name="one" Isotropy="0">
+                    <Property Epsilon="3" Kappa="0,0,5"/><Weight Epsilon="x"/>
+                </Material>
+                <Material Name="three"><Property Epsilon="2,3,4" Kappa="5"/></Material>
+                <Material Name="equal"><Property Epsilon="2,2,2"/></Material>
+                <Material Name="iso" Isotropy="1"><Property Epsilon="2,3,4"/></Material>
+                <Material Name="weight"><Weight Epsilon="x,y,z"/></Material>
+                <DebyeMaterial Name="debye"><Property EpsilonDelta_1="2,3,4"/></DebyeMaterial>
+                <DebyeMaterial Name="old" Isotropy="1"><Property Kappa="5,0,0" EpsilonDelta_1="70,0,0"/></DebyeMaterial>
+                <Excitation Name="exc" Type="0" Excite="1"/>
+                </Properties></ContinuousStructure>""")
+        csx = ContinuousStructure()
+        csx.ReadFromXML(self.fn)        # warns that there are no primitives
+        mat = self._prop(csx, 'one')
+        self.assertEqual(mat.GetMaterialProperty('epsilon').tolist(), [3, 3, 3])
+        self.assertEqual(mat.GetMaterialProperty('kappa').tolist(), [0, 0, 5])
+        self.assertEqual(mat.GetMaterialWeight('epsilon'), ['x', 'x', 'x'])
+        self.assertEqual(self._prop(csx, 'exc').GetExcitation().tolist(), [1, 0, 0])
+
+        isotropic = {n: self._prop(csx, n).GetIsotropy() for n in ('three', 'equal', 'iso', 'weight', 'debye')}
+        self.assertEqual(isotropic, {'three': False, 'equal': True, 'iso': True, 'weight': False, 'debye': False})
+        self.assertEqual(self._prop(csx, 'three').GetMaterialProperty('kappa').tolist(), [5, 5, 5])
+
+        # older versions wrote an isotropic value for x only, it still holds
+        # for all directions once another value makes the material anisotropic
+        old = self._prop(csx, 'old')
+        old.SetMaterialProperty(epsilon=[2, 3, 4])
+        self.assertEqual(old.GetMaterialProperty('kappa').tolist(), [5, 5, 5])
+        self.assertEqual(old.GetDispersiveMaterialProperty('eps_delta', 0).tolist(), [70, 70, 70])
+
     # ==================================================================
     # CSPropConductingSheet
     # ==================================================================

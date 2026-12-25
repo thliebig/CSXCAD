@@ -237,18 +237,12 @@ class Test_CSPrimMethods(unittest.TestCase):
 
 #        print(CSX.GetQtyProperties())
 
-        prop.SetMaterialProperty(epsilon=[1.0, 2.0, 3.0], mue=2.0)
-        self.assertEqual( prop.GetMaterialProperty('epsilon'), 1.0)
+        prop.SetMaterialProperty(mue=2.0)
+        prop.SetMaterialWeight(epsilon='sin(x)', mue='cos(y)', density='z*z')
         self.assertEqual( prop.GetMaterialProperty('mue'), 2.0)
-
-        prop.SetMaterialWeight(epsilon=['sin(x)', 'y', 'z'],  mue='cos(y)', density='z*z')
         self.assertEqual( prop.GetMaterialWeight('epsilon'), 'sin(x)')
         self.assertEqual( prop.GetMaterialWeight('mue'), 'cos(y)')
         self.assertEqual( prop.GetMaterialWeight('density'), 'z*z')
-
-        prop.SetIsotropy(False)
-        self.assertFalse( prop.GetIsotropy(),False)
-        self.assertTrue( (prop.GetMaterialProperty('epsilon')==[1.0, 2.0, 3.0]).all())
 
         prop.SetMaterialProperty(epsilon=[5.0, 2.0, 3.0], mue=2.0)
 
@@ -259,6 +253,37 @@ class Test_CSPrimMethods(unittest.TestCase):
         self.assertEqual( prop2.GetMaterialProperty('mue'), 2)
         self.assertEqual( prop2.GetMaterialWeight('mue'), 'cos(y)')
         self.assertEqual( prop2.GetMaterialWeight('density'), 'z*z')
+
+    def test_material_directions(self):
+        # one value holds for all directions, also once the material is anisotropic
+        prop = CSProperties.CSPropMaterial(self.pset, kappa=5, epsilon=[3, 3, 3])
+        prop.SetMaterialWeight(kappa='x', mue=['y', 'y', 'y'])
+        self.assertTrue(prop.GetIsotropy())
+        self.assertEqual(prop.GetMaterialProperty('epsilon'), 3)
+
+        prop.SetMaterialProperty(epsilon=[1.1, 1.2, 1.3])
+        self.assertFalse(prop.GetIsotropy())
+        self.assertEqual(prop.GetMaterialProperty('epsilon').tolist(), [1.1, 1.2, 1.3])
+        self.assertEqual(prop.GetMaterialProperty('kappa').tolist(), [5, 5, 5])
+        self.assertEqual(prop.GetMaterialWeight('kappa'), ['x', 'x', 'x'])
+
+        # equal values do not make it isotropic again
+        prop.SetMaterialProperty(epsilon=[2, 2, 2])
+        self.assertFalse(prop.GetIsotropy())
+
+        prop = CSProperties.CSPropMaterial(self.pset)
+        prop.SetMaterialWeight(epsilon=['x', 'y', 'z'])
+        self.assertEqual(prop.GetMaterialWeight('epsilon'), ['x', 'y', 'z'])
+        with self.assertRaises(TypeError):
+            prop.SetMaterialWeight(epsilon=2)
+
+        deb = CSProperties.CSPropDebyeMaterial(self.pset, order=1, epsilon=5)
+        deb.SetDispersiveMaterialProperty(0, eps_delta=[70, 75, 80], eps_relax=8e-12)
+        deb.SetDispersiveMaterialWeight(0, eps_delta='x')
+        self.assertEqual(deb.GetDispersiveMaterialProperty('eps_delta', 0).tolist(), [70, 75, 80])
+        self.assertEqual(deb.GetDispersiveMaterialProperty('eps_relax', 0).tolist(), [8e-12]*3)
+        self.assertEqual(deb.GetDispersiveMaterialWeight('eps_delta', 0), ['x', 'x', 'x'])
+        self.assertEqual(deb.GetMaterialProperty('epsilon').tolist(), [5, 5, 5])
 
     def test_material_property_numpy_scalar(self):
         tau = np.array([1e-10, 2e-11])
@@ -625,14 +650,14 @@ class Test_CSPrimMethods(unittest.TestCase):
         self.assertEqual(prop.GetDispersiveMaterialProperty('eps_delta', order=0), 1.2)
 
         prop.SetDispersiveMaterialWeight(order=0, eps_delta=['sin(x)', 'y', 'z'], eps_relax=['cos(x)', '2*y', '3*z'])
-        self.assertEqual(prop.GetDispersiveMaterialWeight('eps_delta', order=0), 'sin(x)')
-        self.assertEqual(prop.GetDispersiveMaterialWeight('eps_relax', order=0), 'cos(x)')
+        self.assertEqual(prop.GetDispersiveMaterialWeight('eps_delta', order=0), ['sin(x)', 'y', 'z'])
+        self.assertEqual(prop.GetDispersiveMaterialWeight('eps_relax', order=0), ['cos(x)', '2*y', '3*z'])
 
         prop2 = prop.copy()
         self.assertEqual(prop2.GetDispersionOrder(), 1)
-        self.assertEqual(prop2.GetDispersiveMaterialProperty('eps_delta', order=0), 1.2)
-        self.assertEqual(prop2.GetDispersiveMaterialWeight('eps_delta', order=0), 'sin(x)')
-        self.assertEqual(prop2.GetDispersiveMaterialWeight('eps_relax', order=0), 'cos(x)')
+        self.assertEqual(prop2.GetDispersiveMaterialProperty('eps_delta', order=0).tolist(), [1.2]*3)
+        self.assertEqual(prop2.GetDispersiveMaterialWeight('eps_delta', order=0), ['sin(x)', 'y', 'z'])
+        self.assertEqual(prop2.GetDispersiveMaterialWeight('eps_relax', order=0), ['cos(x)', '2*y', '3*z'])
 
     def test_property_id(self):
         from CSXCAD.CSXCAD import ContinuousStructure

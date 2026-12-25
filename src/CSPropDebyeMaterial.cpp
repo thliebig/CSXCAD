@@ -210,33 +210,33 @@ bool CSPropDebyeMaterial::ReadFromXML(TiXmlNode &root)
 
 	InitValues();
 
-	if (ReadVectorTerm(EpsDelta[0],*matProp,"EpsilonDelta_1",0.0)==false)
-		ReadVectorTerm(EpsDelta[0],*matProp,"EpsilonDelta",0.0);
+	if (ReadMaterialTerm(EpsDelta[0],*matProp,"EpsilonDelta_1",0.0)==false)
+		ReadMaterialTerm(EpsDelta[0],*matProp,"EpsilonDelta",0.0);
 
-	if (ReadVectorTerm(EpsRelaxTime[0],*matProp,"EpsilonRelaxTime_1",0.0)==false)
-		ReadVectorTerm(EpsRelaxTime[0],*matProp,"EpsilonRelaxTime",0.0);
+	if (ReadMaterialTerm(EpsRelaxTime[0],*matProp,"EpsilonRelaxTime_1",0.0)==false)
+		ReadMaterialTerm(EpsRelaxTime[0],*matProp,"EpsilonRelaxTime",0.0);
 
 	TiXmlElement* weightProp=prop->FirstChildElement("Weight");
 	if (weightProp)
 	{
-		if (ReadVectorTerm(WeightEpsDelta[0],*weightProp,"EpsilonDelta_1",1.0)==false)
-			ReadVectorTerm(WeightEpsDelta[0],*weightProp,"EpsilonDelta",1.0);
+		if (ReadMaterialTerm(WeightEpsDelta[0],*weightProp,"EpsilonDelta_1",1.0)==false)
+			ReadMaterialTerm(WeightEpsDelta[0],*weightProp,"EpsilonDelta",1.0);
 
-		if (ReadVectorTerm(WeightEpsRelaxTime[0],*weightProp,"EpsilonRelaxTime_1",1.0)==false)
-			ReadVectorTerm(WeightEpsRelaxTime[0],*weightProp,"EpsilonRelaxTime",1.0);
+		if (ReadMaterialTerm(WeightEpsRelaxTime[0],*weightProp,"EpsilonRelaxTime_1",1.0)==false)
+			ReadMaterialTerm(WeightEpsRelaxTime[0],*weightProp,"EpsilonRelaxTime",1.0);
 	}
 
 	for (int o=1;o<m_Order;++o)
 	{
-		ReadVectorTerm(EpsDelta[o],*matProp,"EpsilonDelta_"+ConvertInt(o+1),0.0);
+		ReadMaterialTerm(EpsDelta[o],*matProp,"EpsilonDelta_"+ConvertInt(o+1),0.0);
 
-		ReadVectorTerm(EpsRelaxTime[o],*matProp,"EpsilonRelaxTime_"+ConvertInt(o+1),0.0);
+		ReadMaterialTerm(EpsRelaxTime[o],*matProp,"EpsilonRelaxTime_"+ConvertInt(o+1),0.0);
 
 		if (weightProp)
 		{
-			ReadVectorTerm(WeightEpsDelta[o],*weightProp,"EpsilonDelta_"+ConvertInt(o+1),1.0);
+			ReadMaterialTerm(WeightEpsDelta[o],*weightProp,"EpsilonDelta_"+ConvertInt(o+1),1.0);
 
-			ReadVectorTerm(WeightEpsRelaxTime[o],*weightProp,"EpsilonRelaxTime_"+ConvertInt(o+1),1.0);
+			ReadMaterialTerm(WeightEpsRelaxTime[o],*weightProp,"EpsilonRelaxTime_"+ConvertInt(o+1),1.0);
 		}
 	}
 	return true;

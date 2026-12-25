@@ -286,6 +286,31 @@ bool CSPropMaterial::Write2XML(TiXmlNode& root, bool parameterised, bool sparse)
 	return true;
 }
 
+//! Check if any value in \a elem is given as three that differ, one per direction.
+static bool HasDirections(const TiXmlElement* elem)
+{
+	if (elem==NULL) return false;
+	for (const TiXmlAttribute* attr=elem->FirstAttribute(); attr!=NULL; attr=attr->Next())
+	{
+		std::vector<std::string> val = SplitString2Vector(attr->Value(),',');
+		if ((val.size()==3) && ((val[0]!=val[1]) || (val[0]!=val[2])))
+			return true;
+	}
+	return false;
+}
+
+bool CSPropMaterial::ReadMaterialTerm(ParameterScalar PS[3], TiXmlElement &elem, const std::string &attr, double val)
+{
+	if (ReadVectorTerm(PS,elem,attr,val)==false)
+		return false;
+	if (bIsotropy || (SplitString2Vector(elem.Attribute(attr.c_str()),',').size()==1))
+	{
+		PS[1].Copy(&PS[0]);
+		PS[2].Copy(&PS[0]);
+	}
+	return true;
+}
+
 bool CSPropMaterial::ReadFromXML(TiXmlNode &root)
 {
 	if (CSProperties::ReadFromXML(root)==false) return false;
@@ -293,29 +318,32 @@ bool CSPropMaterial::ReadFromXML(TiXmlNode &root)
 
 	if (prop==NULL) return false;
 
+	TiXmlElement* matProp=prop->FirstChildElement("Property");
+	TiXmlElement* weight=prop->FirstChildElement("Weight");
+
 	int attr=1;
-	prop->QueryIntAttribute("Isotropy",&attr);
-	bIsotropy = attr>0;
+	if (prop->QueryIntAttribute("Isotropy",&attr)==TIXML_NO_ATTRIBUTE)
+		bIsotropy = !HasDirections(matProp) && !HasDirections(weight);
+	else
+		bIsotropy = attr>0;
 
 	/***************   3D - Properties *****************/
-	TiXmlElement* matProp=prop->FirstChildElement("Property");
 	if (matProp!=NULL)
 	{
-		ReadVectorTerm(Epsilon,*matProp,"Epsilon",1.0);
-		ReadVectorTerm(Mue,*matProp,"Mue",1.0);
-		ReadVectorTerm(Kappa,*matProp,"Kappa");
-		ReadVectorTerm(Sigma,*matProp,"Sigma");
+		ReadMaterialTerm(Epsilon,*matProp,"Epsilon",1.0);
+		ReadMaterialTerm(Mue,*matProp,"Mue",1.0);
+		ReadMaterialTerm(Kappa,*matProp,"Kappa");
+		ReadMaterialTerm(Sigma,*matProp,"Sigma");
 		ReadTerm(Density,*matProp,"Density",0.0);
 	}
 
 	/**********   3D - Properties  Weight **************/
-	TiXmlElement *weight = prop->FirstChildElement("Weight");
 	if (weight!=NULL)
 	{
-		ReadVectorTerm(WeightEpsilon,*weight,"Epsilon",1.0);
-		ReadVectorTerm(WeightMue,*weight,"Mue",1.0);
-		ReadVectorTerm(WeightKappa,*weight,"Kappa",1.0);
-		ReadVectorTerm(WeightSigma,*weight,"Sigma",1.0);
+		ReadMaterialTerm(WeightEpsilon,*weight,"Epsilon",1.0);
+		ReadMaterialTerm(WeightMue,*weight,"Mue",1.0);
+		ReadMaterialTerm(WeightKappa,*weight,"Kappa",1.0);
+		ReadMaterialTerm(WeightSigma,*weight,"Sigma",1.0);
 		ReadTerm(WeightDensity,*weight,"Density",1.0);
 	}
 

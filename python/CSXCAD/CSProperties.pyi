@@ -681,20 +681,22 @@ class CSPropMaterial(CSProperties):
     `mue`, electric conductivity `kappa` (S/m), magnetic conductivity
     `sigma` (Ohm/m) and `density` (kg/m^3).
 
-    Each of epsilon, mue, kappa, sigma is a float, or three values, one
-    per direction. The material is isotropic unless ``SetIsotropy(False)``
-    is called: until then only the first of three values counts, for all
-    directions. Unset, the values are 1, 1, 0, 0; the density is 0.
-    Weighting functions (`SetMaterialWeight`) make a value depend on the
+    Each of epsilon, mue, kappa, sigma is a float for all directions, or
+    three values, one per direction. Three values that differ make the
+    material anisotropic. Unset, the values are 1, 1, 0, 0; the density is
+    0. Weighting functions (`SetMaterialWeight`) make a value depend on the
     position.
 
     Examples
     --------
     >>> from CSXCAD import ContinuousStructure
-    >>> mat = ContinuousStructure().AddMaterial('sub', epsilon=[2, 2, 4])
-    >>> mat.SetIsotropy(False)      # without it, only the 2 counts
+    >>> mat = ContinuousStructure().AddMaterial('sub', epsilon=[2, 2, 4], kappa=0.1)
+    >>> mat.GetIsotropy()
+    False
     >>> mat.GetMaterialProperty('epsilon').tolist()
     [2.0, 2.0, 4.0]
+    >>> mat.GetMaterialProperty('kappa').tolist()
+    [0.1, 0.1, 0.1]
     """
     def __init__(self, pset: ParameterSet, *, epsilon: Scalar3 | None = None, mue: Scalar3 | None = None, kappa: Scalar3 | None = None, sigma: Scalar3 | None = None, density: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False) -> None:
         """
@@ -724,7 +726,8 @@ class CSPropMaterial(CSProperties):
         """
     def SetIsotropy(self, val: bool) -> None:
         """
-        Set whether the material is isotropic.
+        Set whether the material is isotropic. Setting three values that
+        differ makes it anisotropic, there is no need to call this first.
 
         Parameters
         ----------
@@ -744,8 +747,8 @@ class CSPropMaterial(CSProperties):
         """
         Set material values; those not given stay as they are.
 
-        Three values per direction count only for an anisotropic material,
-        see `SetIsotropy`.
+        Three values that differ make the material anisotropic, see
+        `GetIsotropy`.
 
         Parameters
         ----------

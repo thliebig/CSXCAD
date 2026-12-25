@@ -998,20 +998,22 @@ cdef class CSPropMaterial(CSProperties):
     `mue`, electric conductivity `kappa` (S/m), magnetic conductivity
     `sigma` (Ohm/m) and `density` (kg/m^3).
 
-    Each of epsilon, mue, kappa, sigma is a float, or three values, one
-    per direction. The material is isotropic unless ``SetIsotropy(False)``
-    is called: until then only the first of three values counts, for all
-    directions. Unset, the values are 1, 1, 0, 0; the density is 0.
-    Weighting functions (`SetMaterialWeight`) make a value depend on the
+    Each of epsilon, mue, kappa, sigma is a float for all directions, or
+    three values, one per direction. Three values that differ make the
+    material anisotropic. Unset, the values are 1, 1, 0, 0; the density is
+    0. Weighting functions (`SetMaterialWeight`) make a value depend on the
     position.
 
     Examples
     --------
     >>> from CSXCAD import ContinuousStructure
-    >>> mat = ContinuousStructure().AddMaterial('sub', epsilon=[2, 2, 4])
-    >>> mat.SetIsotropy(False)      # without it, only the 2 counts
+    >>> mat = ContinuousStructure().AddMaterial('sub', epsilon=[2, 2, 4], kappa=0.1)
+    >>> mat.GetIsotropy()
+    False
     >>> mat.GetMaterialProperty('epsilon').tolist()
     [2.0, 2.0, 4.0]
+    >>> mat.GetMaterialProperty('kappa').tolist()
+    [0.1, 0.1, 0.1]
     """
     def __init__(self, ParameterSet pset, *, epsilon: Scalar3 | None = None, mue: Scalar3 | None = None, kappa: Scalar3 | None = None, sigma: Scalar3 | None = None, density: float | None = None, name: str | None = None, color: Color | None = None, alpha: int = 255, no_init: bool = False):
         """
@@ -1065,7 +1067,8 @@ cdef class CSPropMaterial(CSProperties):
 
     def SetIsotropy(self, val: bool) -> None:
         """
-        Set whether the material is isotropic.
+        Set whether the material is isotropic. Setting three values that
+        differ makes it anisotropic, there is no need to call this first.
 
         Parameters
         ----------
@@ -1089,8 +1092,8 @@ cdef class CSPropMaterial(CSProperties):
         """
         Set material values; those not given stay as they are.
 
-        Three values per direction count only for an anisotropic material,
-        see `SetIsotropy`.
+        Three values that differ make the material anisotropic, see
+        `GetIsotropy`.
 
         Parameters
         ----------
@@ -1112,14 +1115,19 @@ cdef class CSPropMaterial(CSProperties):
         for prop_name, val in values:
             if val is None:
                 continue
-            if np.ndim(val)==0:
-                self._SetMaterialPropertyDir(prop_name, 0, val)
-                continue
-            CheckVec(val, prop_name)
-            for n in range(3):
-                self._SetMaterialPropertyDir(prop_name, n, val[n])
+            self._SetPerDirection(self._SetMaterialPropertyDir, val, prop_name)
         if density is not None:
             (<_CSPropMaterial*>self._ptr()).SetDensity(density)
+
+    def _SetPerDirection(self, set_dir, val, prop_name, *args):
+        """ Set one value (or function) for all directions, or three; three that differ make the material anisotropic. """
+        if np.ndim(val)==0:
+            val = (val, val, val)
+        CheckVec(val, prop_name)
+        for n in range(3):
+            set_dir(prop_name, *args, n, val[n])
+        if not (val[0]==val[1]==val[2]):
+            self.SetIsotropy(False)
 
     def _SetMaterialPropertyDir(self, prop_name, ny, val):
         if prop_name=='epsilon':
@@ -1168,12 +1176,9 @@ cdef class CSPropMaterial(CSProperties):
         for prop_name, val in values:
             if val is None:
                 continue
-            if isinstance(val, str):
-                self._SetMaterialWeightDir(prop_name, 0, val)
-                continue
-            CheckVec(val, prop_name)
-            for n in range(3):
-                self._SetMaterialWeightDir(prop_name, n, val[n])
+            if not isinstance(val, str):
+                CheckVec(val, prop_name)
+            self._SetPerDirection(self._SetMaterialWeightDir, val, prop_name)
         if density is not None:
             (<_CSPropMaterial*>self._ptr()).SetDensityWeightFunction(density.encode('UTF-8'))
 
@@ -2851,12 +2856,7 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
             val = kw[prop_name]
             if val is None:
                 continue
-            if np.ndim(val)==0:
-                self._SetDispersiveMaterialPropertyDir(prop_name, order, 0, val)
-                continue
-            CheckVec(val, prop_name)
-            for n in range(3):
-                self._SetDispersiveMaterialPropertyDir(prop_name, order, n, val[n])
+            self._SetPerDirection(self._SetDispersiveMaterialPropertyDir, val, prop_name, order)
 
     def _SetDispersiveMaterialPropertyDir(self, prop_name, order, ny, val):
         raise ValueError(f'unknown dispersive material property {prop_name!r}')
@@ -2903,12 +2903,9 @@ cdef class CSPropDispersiveMaterial(CSPropMaterial):
             val = kw[prop_name]
             if val is None:
                 continue
-            if isinstance(val, str):
-                self._SetDispersiveMaterialWeightDir(prop_name, order, 0, val)
-                continue
-            CheckVec(val, prop_name)
-            for n in range(3):
-                self._SetDispersiveMaterialWeightDir(prop_name, order, n, val[n])
+            if not isinstance(val, str):
+                CheckVec(val, prop_name)
+            self._SetPerDirection(self._SetDispersiveMaterialWeightDir, val, prop_name, order)
 
     def _SetDispersiveMaterialWeightDir(self, prop_name, order, ny, val):
         raise ValueError(f'unknown dispersive material property {prop_name!r}')

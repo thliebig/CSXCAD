@@ -58,6 +58,10 @@ there are unreleased changes. It becomes the next release entry.
   the lines in it.
 - Python: `SmoothMeshLines()` raises `TypeError` for an unknown keyword
   argument; it ignored it.
+- Three different values for a material, e.g. `epsilon=[2, 2, 4]` in Python or
+  `'Epsilon',[2 2 4]` in Matlab, make it anisotropic. Without
+  `SetIsotropy(False)` or `'Isotropy',0` only the first one counted, for all
+  directions; results change for scripts that did not set it.
 - C++: `CSPropDiscMaterial::CreatePolyDataModel()` is removed, use
   `GetPolyDataModel()`.
 - Polyhedron vertices are double precision (were single), also when read
@@ -104,6 +108,9 @@ there are unreleased changes. It becomes the next release entry.
 - In a cylindrical mesh a box, or the part of it, given at angles outside of
   the mesh was lost, e.g. one from -20 to 20 degrees in a mesh from 0 to 360:
   the part below 0 was missing.
+- A single value for an anisotropic material, e.g. `kappa=5` in Python or
+  `'Kappa',5` in Matlab, holds for all directions; it was set for x only. The
+  same goes for weighting functions and for Lorentz and Debye materials.
 - A user-defined primitive tested from several threads at once could give
   wrong results.
 - Python: a primitive whose arguments are rejected, e.g. `AddBox()` with two

@@ -588,16 +588,15 @@ cdef class ContinuousStructure:
 
     def AddMaterial(self, name: str, *, epsilon: Scalar3 | None = None, mue: Scalar3 | None = None, kappa: Scalar3 | None = None, sigma: Scalar3 | None = None, density: float | None = None, color: Color | None = None, alpha: int = 255) -> CSPropMaterial:
         """
-        Add a material.
+        Add a material. A value given as a float holds for all directions,
+        three values that differ make the material anisotropic.
 
         Parameters
         ----------
         name : str
             The name of the property.
         epsilon, mue : float or sequence of 3 floats, optional
-            Relative permittivity and permeability; 1 if not given. Three
-            values count only after ``SetIsotropy(False)``, see
-            :class:`CSPropMaterial`.
+            Relative permittivity and permeability; 1 if not given.
         kappa : float or sequence of 3 floats, optional
             Electric conductivity, in S/m, e.g. 56e6 for copper; 0 if not
             given.
