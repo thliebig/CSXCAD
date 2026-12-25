@@ -14,6 +14,7 @@ std::string CSXCAD_EXPORT ConvertInt(int number);
 int CSXCAD_EXPORT String2Int(std::string number);
 double CSXCAD_EXPORT String2Double(std::string number, bool &ok, int accurarcy=15);
 std::vector<double> CSXCAD_EXPORT SplitString2Double(std::string str, const char delimiter);
+//! Split at the delimiter, but not within parentheses, e.g. "pow(x,2),y" into "pow(x,2)" and "y".
 std::vector<std::string> CSXCAD_EXPORT SplitString2Vector(std::string str, const char delimiter);
 std::string CSXCAD_EXPORT CombineVector2String(std::vector<double> values, const char delimiter, int accurarcy=15);
 std::string CSXCAD_EXPORT CombineArray2String(double* values, unsigned int numVal, const char delimiter, int accurarcy=15);

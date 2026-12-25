@@ -71,25 +71,25 @@ std::vector<double> SplitString2Double(std::string str, const char delimiter)
 
 std::vector<std::string> SplitString2Vector(std::string str, const char delimiter)
 {
-	size_t pos=0;
 	std::string sub;
 	std::vector<std::string> values;
-	do
+	int depth=0;
+	for (char c : str)
 	{
-		pos=str.find_first_of(delimiter);
-		if (pos==std::string::npos)
+		if (c=='(')
+			++depth;
+		else if ((c==')') && (depth>0))
+			--depth;
+
+		if ((c!=delimiter) || (depth>0))
 		{
-			pos=str.size();
-			sub=str.substr(0,pos);
-		}
-		else
-		{
-			sub=str.substr(0,pos);
-			++pos;
+			sub += c;
+			continue;
 		}
 		if (sub.empty()==false) values.push_back(sub);
-		str.erase(0,pos);
-	} while (str.size()>0);
+		sub.clear();
+	}
+	if (sub.empty()==false) values.push_back(sub);
 	return values;
 }
 

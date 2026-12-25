@@ -111,6 +111,9 @@ there are unreleased changes. It becomes the next release entry.
 - A single value for an anisotropic material, e.g. `kappa=5` in Python or
   `'Kappa',5` in Matlab, holds for all directions; it was set for x only. The
   same goes for weighting functions and for Lorentz and Debye materials.
+- A material weighting function with a comma, e.g. `pow(z-5,2)`, was lost or
+  gave a syntax error when the XML was read; the same for an expression with a
+  comma in a transformation.
 - A user-defined primitive tested from several threads at once could give
   wrong results.
 - Python: a primitive whose arguments are rejected, e.g. `AddBox()` with two

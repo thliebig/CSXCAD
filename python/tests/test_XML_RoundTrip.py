@@ -97,13 +97,15 @@ class TestXMLRoundTrip(unittest.TestCase):
         m = self.csx.AddMaterial('mat_aniso')
         m.SetIsotropy(False)            # default is True
         m.SetMaterialProperty(epsilon=[2.0, 3.0, 4.0], mue=[1.1, 1.2, 1.3])
-        m.SetMaterialWeight(epsilon=['x', 'y', 'z'])
+        # the commas within a function do not separate the directions
+        weight = ['pow(x,2)', 'y', 'if(z>0,max(x,1),2)']
+        m.SetMaterialWeight(epsilon=weight)
 
         m2 = self._prop(self._roundtrip(), 'mat_aniso')
         self.assertFalse(m2.GetIsotropy())
         np.testing.assert_array_almost_equal(m2.GetMaterialProperty('epsilon'), [2.0, 3.0, 4.0])
         np.testing.assert_array_almost_equal(m2.GetMaterialProperty('mue'),     [1.1, 1.2, 1.3])
-        self.assertEqual(m2.GetMaterialWeight('epsilon'), ['x', 'y', 'z'])
+        self.assertEqual(m2.GetMaterialWeight('epsilon'), weight)
 
     def test_material_directions(self):
         # as the Matlab interface writes it: one value holds for all
@@ -112,7 +114,7 @@ class TestXMLRoundTrip(unittest.TestCase):
         with open(self.fn, 'w') as f:
             f.write("""<ContinuousStructure CoordSystem="0"><Properties>
                 <Material Name="one" Isotropy="0">
-                    <Property Epsilon="3" Kappa="0,0,5"/><Weight Epsilon="x"/>
+                    <Property Epsilon="3" Kappa="0,0,5"/><Weight Epsilon="pow(x,2)"/>
                 </Material>
                 <Material Name="three"><Property Epsilon="2,3,4" Kappa="5"/></Material>
                 <Material Name="equal"><Property Epsilon="2,2,2"/></Material>
@@ -127,7 +129,7 @@ class TestXMLRoundTrip(unittest.TestCase):
         mat = self._prop(csx, 'one')
         self.assertEqual(mat.GetMaterialProperty('epsilon').tolist(), [3, 3, 3])
         self.assertEqual(mat.GetMaterialProperty('kappa').tolist(), [0, 0, 5])
-        self.assertEqual(mat.GetMaterialWeight('epsilon'), ['x', 'x', 'x'])
+        self.assertEqual(mat.GetMaterialWeight('epsilon'), ['pow(x,2)']*3)
         self.assertEqual(self._prop(csx, 'exc').GetExcitation().tolist(), [1, 0, 0])
 
         isotropic = {n: self._prop(csx, n).GetIsotropy() for n in ('three', 'equal', 'iso', 'weight', 'debye')}
