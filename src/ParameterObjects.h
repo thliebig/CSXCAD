@@ -232,7 +232,7 @@ public:
 	bool GetMode() const {return ParameterMode;}
 	const std::string GetString() const {return sValue;}
 
-	double GetValue() const;
+	double GetValue() const {return dValue;}
 
 	const std::string GetValueString() const;
 
