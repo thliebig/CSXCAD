@@ -84,6 +84,15 @@ int main()
 	CHECK(!Found(CYLINDRICAL, sector, other, tol), "a sector must be left out of a box in the rest of the turn");
 	CHECK(!Found(CARTESIAN, sector, same, tol), "y does not repeat");
 
+	// a box of one full turn or more holds every sector; rounding must not lose the last but one
+	for (int n=3;n<100;++n)
+	{
+		const double step = 2*pi/n;
+		const double lastButOne[6] = {0,10, (n-2)*step,(n-1)*step, 0,10};
+		const double allAngles[6] = {0,1, -step,(n+1)*step, 4,6};
+		CHECK(Found(CYLINDRICAL, lastButOne, allAngles, tol), "sector " << n-1 << " of " << n << " was lost");
+	}
+
 	if (fails)
 	{
 		std::cout << fails << " check(s) failed\n";

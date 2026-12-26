@@ -236,7 +236,7 @@ int CSPrimitives::IsInsideBox(const double *boundbox)
 			// an angle repeats every full turn: the first one that does not end below the box
 			double turn = 2*PI*std::ceil((box_l-upper)/(2*PI));
 			lower += turn;
-			upper += turn;
+			upper = std::max(upper+turn, box_l);   // rounding must not move it below the box
 		}
 		if ((upper<box_l) || (lower>box_u))
 			return -1;
