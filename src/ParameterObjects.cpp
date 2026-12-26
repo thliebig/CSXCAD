@@ -573,11 +573,6 @@ void ParameterScalar::SetValue(double value)
 	sValue.clear();
 }
 
-double ParameterScalar::GetValue() const
-{
-	return dValue;
-}
-
 const std::string ParameterScalar::GetValueString() const
 {
 	if (ParameterMode)
