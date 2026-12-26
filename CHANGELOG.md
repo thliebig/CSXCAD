@@ -130,6 +130,8 @@ there are unreleased changes. It becomes the next release entry.
   without a length and a wire around a single point were wrong.
 - A wire given in cylindrical coordinates (`CoordSystem=1`) was partly
   missing, cut off by a wrong bounding box.
+- `CSRectGrid::IncreaseResolution()` skipped the last direction of a mesh with
+  a single line in another one, and ignored factors above 9.
 
 ### Build
 

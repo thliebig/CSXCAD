@@ -271,8 +271,7 @@ CoordinateSystem CSRectGrid::GetMeshType() {return m_meshType;}
 
 void CSRectGrid::IncreaseResolution(int nu, int factor)
 {
-	if ((nu<0) || (nu>=GetDimension())) return;
-	if ((factor<=1) || (factor>9)) return;
+	if ((nu<0) || (nu>2) || (factor<2)) return;
 	// work on a copy, adding lines invalidates the reference into the storage
 	const std::vector<double> lines = Lines[nu].Get();
 	for (size_t i=0;i+1<lines.size();++i)

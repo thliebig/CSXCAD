@@ -16,7 +16,8 @@
 */
 
 /*
-  Tests for CSRectGrid::Clone, which the python test suite cannot reach.
+  Tests for CSRectGrid::Clone and IncreaseResolution, which the python test
+  suite cannot reach.
 
   Build with -DCSXCAD_BUILD_TESTS=ON and run it through ctest:
 
@@ -90,6 +91,24 @@ int main()
 		CHECK(clone->GetLine(0,0)   == 0.0, "the clone is not sorted");
 		CHECK(clone->GetLine(0,1)   == 5.0, "the clone is not sorted");
 		delete clone;
+	}
+
+	// ---- 5. IncreaseResolution splits the cells of any direction by any factor
+	{
+		CSRectGrid grid;
+		grid.AddDiscLine(0,0.0);  // a single x-line, a 2D mesh
+		for (int n=0;n<3;++n)
+		{
+			grid.AddDiscLine(1,n);
+			grid.AddDiscLine(2,n);
+		}
+		grid.IncreaseResolution(0,2);
+		grid.IncreaseResolution(1,1);
+		grid.IncreaseResolution(2,10);
+		CHECK(grid.GetQtyLines(0) == 1,   "a single line has no cell to split");
+		CHECK(grid.GetQtyLines(1) == 3,   "a factor of 1 must not change the lines");
+		CHECK(grid.GetQtyLines(2) == 21,  "the z-cells were not split");
+		CHECK(grid.GetLine(2,5)   == 0.5, "the z-cells were not split evenly");
 	}
 
 	std::cout << (fails ? "FAILED" : "all CSRectGrid tests passed") << std::endl;
