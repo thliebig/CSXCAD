@@ -114,6 +114,9 @@ public:
 	
 	std::string GetTypeName() {return PrimTypeName;}
 
+	//! Get type, ID and property (if there is one) for a message, e.g. "Box (ID: 3) of 'copper'".
+	std::string GetDescription() const;
+
 	//! Create a copy of ths primitive with different property.
 	virtual CSPrimitives* GetCopy(CSProperties *prop=NULL) {return new CSPrimitives(this,prop);}
 

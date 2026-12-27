@@ -156,6 +156,15 @@ void CSPrimitives::SetProperty(CSProperties *prop)
 		prop->AddPrimitive(this);
 }
 
+// type, ID and property for a message
+std::string CSPrimitives::GetDescription() const
+{
+	std::string text = PrimTypeName + " (ID: " + std::to_string(uiID) + ")";
+	if (clProperty!=NULL)
+		text += " of '" + clProperty->GetName() + "'";
+	return text;
+}
+
 CSPrimitives::~CSPrimitives()
 {
 	// notify early, so that we are invalidated before the transform we delete below

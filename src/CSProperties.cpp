@@ -359,7 +359,7 @@ void CSProperties::WarnUnusedPrimitves(std::ostream& stream)
 	{
 		if (vPrimitives.at(i)->GetPrimitiveUsed()==false)
 		{
-			stream << "Warning: Unused primitive (type: " << vPrimitives.at(i)->GetTypeName() << ") detected in property: " << GetName() << "!" << std::endl;
+			stream << "Warning: Unused primitive: " << vPrimitives.at(i)->GetDescription() << "!" << std::endl;
 		}
 	}
 }
