@@ -32,9 +32,8 @@ bool ReadTerm(ParameterScalar &PS, TiXmlElement &elem, const char* attr, double 
 	return true;
 }
 
-void WriteTerm(ParameterScalar &PS, TiXmlElement &elem, const char* attr, bool mode, bool scientific)
+void WriteTerm(ParameterScalar &PS, TiXmlElement &elem, const char* attr, bool mode)
 {
-	(void)scientific;   // the value as it reads back exactly, see Double2String()
 	if (PS.GetMode() && mode)
 		elem.SetAttribute(attr,PS.GetString().c_str());
 	else
@@ -78,14 +77,13 @@ bool ReadVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, const char* attr,
 	return true;
 }
 
-void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, std::string attr, bool mode, bool scientific, const char delimiter)
+void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, std::string attr, bool mode, const char delimiter)
 {
-	WriteVectorTerm(PS, elem, attr.c_str(), mode, scientific, delimiter);
+	WriteVectorTerm(PS, elem, attr.c_str(), mode, delimiter);
 }
 
-void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, const char* attr, bool mode, bool sci, const char delimiter)
+void WriteVectorTerm(ParameterScalar PS[3], TiXmlElement &elem, const char* attr, bool mode, const char delimiter)
 {
-	(void)sci;   // the values as they read back exactly, see Double2String()
 	std::stringstream ss;
 	for (int i=0;i<3;++i)
 	{
