@@ -39,6 +39,9 @@ there are unreleased changes. It becomes the next release entry.
   mesh coordinates of the data file, and as numpy arrays in Python.
 - `GetBoundBoxDimension()` of a primitive: the number of axes along which
   its bounding box extends, e.g. 2 for a sheet in a plane.
+- C++: `CSPrimitives::GetDescription()` gives the type, ID and property of a
+  primitive for messages. The warning about an unused primitive uses it and now
+  says which one it is.
 
 ### Changed
 

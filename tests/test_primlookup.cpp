@@ -18,7 +18,7 @@
 /*
   Test that GetPrimitivesByBoundBox() finds what IsInside() accepts: also a
   primitive that only the drawing tolerance or a full turn of the angle brings
-  into the box.
+  into the box. And test the warnings of WarnUnusedPrimitves().
 
   Build with -DCSXCAD_BUILD_TESTS=ON and run it through ctest:
 
@@ -33,6 +33,8 @@
 #include "CSPropMetal.h"
 
 #include <iostream>
+#include <sstream>
+#include <string>
 
 static int fails = 0;
 #define CHECK(cond, msg) do { if (!(cond)) { std::cout << "FAIL: " << msg << "\n"; ++fails; } } while (0)
@@ -50,6 +52,28 @@ static bool Found(CoordinateSystem cs, const double prim[6], const double query[
 		box->SetCoord(n, prim[n]);
 	csx.Update();
 	return csx.GetPrimitivesByBoundBox(query).size()==1;
+}
+
+//! What WarnUnusedPrimitves() prints
+static std::string Warnings(ContinuousStructure& csx)
+{
+	std::stringstream out;
+	csx.WarnUnusedPrimitves(out);
+	return out.str();
+}
+
+static void TestDescription()
+{
+	ContinuousStructure csx;
+	CSPropMetal* metal = new CSPropMetal(csx.GetParameterSet());
+	metal->SetName("copper");
+	csx.AddProperty(metal);
+	CSPrimBox* box = new CSPrimBox(csx.GetParameterSet(), metal);
+	const std::string name = "Box (ID: " + std::to_string(box->GetID()) + ")";
+	CHECK(Warnings(csx)=="Warning: Unused primitive: " + name + " of 'copper'!\n", "wrong text: " << Warnings(csx));
+	CSPrimBox alone(csx.GetParameterSet(), NULL);
+	alone.SetID(7);
+	CHECK(alone.GetDescription()=="Box (ID: 7)", "wrong without a property: " << alone.GetDescription());
 }
 
 int main()
@@ -92,6 +116,8 @@ int main()
 		const double allAngles[6] = {0,1, -step,(n+1)*step, 4,6};
 		CHECK(Found(CYLINDRICAL, lastButOne, allAngles, tol), "sector " << n-1 << " of " << n << " was lost");
 	}
+
+	TestDescription();
 
 	if (fails)
 	{
