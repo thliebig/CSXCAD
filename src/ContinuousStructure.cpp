@@ -228,8 +228,15 @@ std::vector<CSPrimitives*> ContinuousStructure::GetPrimitivesByType(CSPrimitives
 
 std::vector<CSPrimitives*>  ContinuousStructure::GetPrimitivesByBoundBox(const double* boundbox, bool sorted, CSProperties::PropertyType type)
 {
+	std::vector<CSPrimitives*> out_list = GetPrimitivesByBoundBox(boundbox, this->GetAllPrimitives(false, type));
+	if (sorted) // only these few, not all primitives for each box
+		std::stable_sort(out_list.rbegin(), out_list.rend(), sortPrimByPrio);
+	return out_list;
+}
+
+std::vector<CSPrimitives*>  ContinuousStructure::GetPrimitivesByBoundBox(const double* boundbox, const std::vector<CSPrimitives*>& primList) const
+{
 	std::vector<CSPrimitives*> out_list;
-	std::vector<CSPrimitives*> prims =this->GetAllPrimitives(false, type);
 
 	// IsInside() accepts a point within the drawing tolerance of a primitive, so must the box
 	double tol[3] = {dDrawingTol, dDrawingTol, dDrawingTol};
@@ -246,14 +253,12 @@ std::vector<CSPrimitives*>  ContinuousStructure::GetPrimitivesByBoundBox(const d
 		box[2*n+1] = std::max(boundbox[2*n], boundbox[2*n+1]) + tol[n];
 	}
 
-	for (size_t j=0;j<prims.size();++j)
+	for (size_t j=0;j<primList.size();++j)
 	{
 		// add primitive to list of IsInside reports 0 or 1 (unknown or true)
-		if (prims.at(j)->IsInsideBox(box)>=0)
-			out_list.push_back(prims.at(j));
+		if (primList.at(j)->IsInsideBox(box)>=0)
+			out_list.push_back(primList.at(j));
 	}
-	if (sorted) // only these few, not all primitives for each box
-		std::stable_sort(out_list.rbegin(), out_list.rend(), sortPrimByPrio);
 	return out_list;
 }
 

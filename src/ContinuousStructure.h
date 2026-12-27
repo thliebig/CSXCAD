@@ -153,6 +153,9 @@ public:
 
 	//! Get a primitives array inside a bounding box, or within the drawing tolerance of it, and with a certain property type (default is any)
 	std::vector<CSPrimitives*>  GetPrimitivesByBoundBox(const double* boundbox, bool sorted=false, CSProperties::PropertyType type=CSProperties::ANY);
+	//! The same among the given primitives, in their order. For many boxes within a larger one:
+	//! look for the primitives of the larger one first, then among these
+	std::vector<CSPrimitives*>  GetPrimitivesByBoundBox(const double* boundbox, const std::vector<CSPrimitives*>& primList) const;
 
 	//! Get the internal index of the property.
 	int GetIndex(CSProperties* prop);

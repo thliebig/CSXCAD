@@ -143,7 +143,8 @@ int main()
 	}
 
 	// ---- 2. the priority lookup among the kept primitives finds what the lookup among all finds,
-	//         at random points in random boxes around them
+	//         at random points in random boxes around them; a smaller box within finds its primitives among
+	//         those of the larger one, in the same order
 	{
 		ContinuousStructure csx;
 		csx.SetDrawingTolerance(1e-6);
@@ -196,7 +197,7 @@ int main()
 		csx.Update();
 		std::vector<CSPrimitives*> all = csx.GetAllPrimitives(true);
 
-		size_t wrong = 0, inside = 0, keptPoly = 0, nPoly = 0;
+		size_t wrong = 0, inside = 0, keptPoly = 0, nPoly = 0, wrongList = 0;
 		for (size_t i=0;i<all.size();++i)
 			nPoly += (all[i]->GetType()==CSPrimitives::POLYGON) || (all[i]->GetType()==CSPrimitives::LINPOLY);
 		const int N = 30000;
@@ -220,6 +221,13 @@ int main()
 				box[2*n+1] = p[n] + rnd(0.01, h);
 			}
 			std::vector<CSPrimitives*> v = csx.GetPrimitivesByBoundBox(box, true);
+			double in[6];
+			for (int n=0;n<3;++n)
+			{
+				in[2*n] = p[n] - 0.1*(p[n]-box[2*n]);
+				in[2*n+1] = p[n] + 0.1*(box[2*n+1]-p[n]);
+			}
+			wrongList += (csx.GetPrimitivesByBoundBox(in, v) != csx.GetPrimitivesByBoundBox(in, true));
 			for (size_t i=0;i<v.size();++i)
 				keptPoly += (v[i]->GetType()==CSPrimitives::POLYGON) || (v[i]->GetType()==CSPrimitives::LINPOLY);
 			CSProperties* a = csx.GetPropertyByCoordPriority(p, all);
@@ -228,6 +236,7 @@ int main()
 			wrong += (a != b);
 		}
 		CHECK(wrong == 0, wrong << " of " << N << " points found another primitive among those kept for their box");
+		CHECK(wrongList == 0, wrongList << " of " << N << " boxes found others among the primitives of a larger box");
 		CHECK(inside > N/10, "too few points in a primitive (" << inside << " of " << N << ") for the check to mean much");
 		CHECK(keptPoly < N*nPoly/2, "the boxes keep " << keptPoly/double(N) << " of " << nPoly << " polygons on average");
 	}
