@@ -584,9 +584,7 @@ const std::string ParameterScalar::GetValueString() const
 {
 	if (ParameterMode)
 		return sValue;
-	std::stringstream numString;
-	numString << dValue;
-	return numString.str();
+	return Double2String(dValue);
 }
 
 int ParameterScalar::Evaluate()

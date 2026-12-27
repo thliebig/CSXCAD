@@ -42,7 +42,7 @@ function CSX = AddPolyhedron(CSX, propName, prio, vertices, faces, varargin)
 polyhedron.ATTRIBUTE.Priority = prio;
 
 for n=1:numel(vertices)
-    polyhedron.Vertex{n}=vector2str(vertices{n});
+    polyhedron.Vertex{n}=vector2str(vertices{n},15);
 end
 for n=1:numel(faces)
     polyhedron.Face{n}=vector2str(faces{n});

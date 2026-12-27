@@ -136,9 +136,7 @@ bool CSPropDumpBox::Write2XML(TiXmlNode& root, bool parameterised, bool sparse)
 	}
 	if (m_OptResolution)
 	{
-		std::stringstream ss;
-		ss << GetOptResolution(0) << "," << GetOptResolution(1) << "," << GetOptResolution(2) ;
-		prop->SetAttribute("OptResolution",ss.str().c_str());
+		prop->SetAttribute("OptResolution",CombineArray2String(OptResolution,3,',').c_str());
 	}
 
 	return true;
