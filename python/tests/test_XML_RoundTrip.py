@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import math
 import os
+import re
 import tempfile
 import unittest
 
@@ -355,6 +356,81 @@ class TestXMLRoundTrip(unittest.TestCase):
         self.assertAlmostEqual(p2.GetDispersiveMaterialProperty('eps_relax', 0), 1e-12)
         self.assertEqual(p2.GetDispersiveMaterialWeight('eps_delta', 0), 'y*2')
         self.assertEqual(p2.GetDispersiveMaterialWeight('eps_relax', 0), 'z+1')
+
+    # ==================================================================
+    # Digits of the numbers
+    # ==================================================================
+
+    def test_digits(self):
+        # each # is a number of 15 digits, all of them have to be written again
+        xml = """<ContinuousStructure CoordSystem="0">
+            <RectilinearGrid DeltaUnit="#"><XLines/><YLines/><ZLines/></RectilinearGrid>
+            <BackgroundMaterial Epsilon="#" Mue="#" Kappa="#" Sigma="#"/>
+            <ParameterSet><Parameter Type="Const" name="c" value="#"/>
+                <Parameter Type="Linear" name="l" value="0" min="#" max="#" step="#"/></ParameterSet>
+            <Properties>
+                <Material Name="mat"><Property Epsilon="#,#,#"/><Primitives><Sphere Priority="0" Radius="#">
+                    <Center X="#" Y="#" Z="#"/><Transformation><Translate Argument="#,#,#"/></Transformation>
+                </Sphere></Primitives></Material>
+                <Excitation Name="exc" Type="0" Excite="1,0,0"><WeightOrigin X="#" Y="#" Z="#"/></Excitation>
+                <DumpBox Name="dump" Weight="#" StartTime="#" StopTime="#" OptResolution="#,#,#">
+                    <ModeOrigin X="#" Y="#" Z="#"/></DumpBox>
+                <DiscMaterial Name="disc"><DiscFile File="" Scale="#"/></DiscMaterial>
+            </Properties></ContinuousStructure>"""
+        xml = xml.replace('#', '%s') % tuple('9.8765432%02d12345' % n for n in range(xml.count('#')))
+        with open(self.fn, 'w') as f:
+            f.write(xml)
+        self.csx.ReadFromXML(self.fn)
+        self.csx.Write2XML(self.fn)
+        with open(self.fn) as f:
+            given, written = [set(re.findall(r'\w+="9\.8[^"]*"', text)) for text in (xml, f.read())]
+        self.assertEqual(given - written, set())
+
+    def _read_legacy(self, xml):
+        with open(self.fn, 'w') as f:
+            f.write(xml)
+        self.assertEqual(self.csx.ReadFromXML(self.fn), '')
+        mat = self._prop(self.csx, 'fr4')
+        return mat, mat.GetPrimitive(0)
+
+    def test_legacy_digits(self):
+        # written by CSXCAD 0.7.0: 7 digits with an exponent, 6 in the transformation
+        mat, box = self._read_legacy("""<ContinuousStructure CoordSystem="0">
+            <RectilinearGrid DeltaUnit="2.54e-05" CoordSystem="0">
+                <XLines Qty="2">135.000017,135.0423503</XLines>
+                <YLines Qty="2">0,1</YLines><ZLines Qty="2">0,1</ZLines>
+            </RectilinearGrid>
+            <Properties><Material ID="0" Name="fr4" Isotropy="0">
+                <Primitives><Box Priority="0">
+                    <Transformation><Translate Argument="1135.02,0,-1.25e-05" /></Transformation>
+                    <P1 X="1.350000e+02" Y="-1.500000e+00" Z="0.000000e+00" />
+                    <P2 X="1.135022e+03" Y="4.233330e-02" Z="1.600000e+00" />
+                </Box></Primitives>
+                <Property Epsilon="4.500000e+00,4.500000e+00,4.200000e+00" Density="4.606927e-04" />
+            </Material></Properties></ContinuousStructure>""")
+        self.assertEqual(self.csx.GetGrid().GetDeltaUnit(), 2.54e-5)
+        self.assertEqual(list(self.csx.GetGrid().GetLines('x')), [135.000017, 135.0423503])
+        self.assertEqual(list(mat.GetMaterialProperty('epsilon')), [4.5, 4.5, 4.2])
+        self.assertEqual(mat.GetMaterialProperty('density'), 4.606927e-4)
+        self.assertEqual(list(box.GetStart()), [135, -1.5, 0])
+        self.assertEqual(list(box.GetStop()), [1135.022, 0.0423333, 1.6])
+        self.assertEqual(list(box.GetTransform().GetMatrix()[:3, 3]), [1135.02, 0, -1.25e-5])
+
+    def test_legacy_digits_octave(self):
+        # written by the Octave interface of CSXCAD 0.7.0: 9 digits for a vertex, one value for all directions
+        mat, poly = self._read_legacy("""<ContinuousStructure CoordSystem="0">
+            <Properties><Material Name="fr4">
+                <Property Epsilon="4.5" Kappa="0.00046069275"></Property>
+                <Primitives><Polyhedron Priority="0">
+                    <Vertex>135.000017,0,0</Vertex><Vertex>1135.02239,0,0</Vertex>
+                    <Vertex>135.000017,0.333333333,0</Vertex><Vertex>135.000017,0,1.6</Vertex>
+                    <Face>0,2,1</Face><Face>0,1,3</Face><Face>0,3,2</Face><Face>1,2,3</Face>
+                </Polyhedron></Primitives>
+            </Material></Properties></ContinuousStructure>""")
+        self.assertEqual(mat.GetMaterialProperty('epsilon'), 4.5)
+        self.assertEqual(mat.GetMaterialProperty('kappa'), 4.6069275e-4)
+        self.assertEqual(list(poly.GetVertex(1)), [1135.02239, 0, 0])
+        self.assertEqual(list(poly.GetVertex(2)), [135.000017, 0.333333333, 0])
 
     # ==================================================================
     # Primitives — geometry and priority

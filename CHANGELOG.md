@@ -142,6 +142,8 @@ there are unreleased changes. It becomes the next release entry.
   decimal comma, e.g. a Qt application in a German locale. Numbers are now
   read and written with a decimal point whatever the locale, also where the
   `en_US.UTF-8` locale is not installed.
+- Matlab: `AddPolyhedron()` kept only 9 significant digits of the vertices. It
+  now keeps 15, as for all other numbers.
 
 ### Build
 

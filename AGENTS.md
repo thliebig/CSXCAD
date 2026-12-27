@@ -91,9 +91,9 @@ error message. Every change to the Python interface keeps this up:
 
 ## Gotchas
 
-- **TinyXML1 `SetAttribute` truncates doubles** — use `SetDoubleAttribute()` for
-  every floating-point XML attribute, or values silently lose precision on
-  write.
+- **TinyXML1 truncates doubles** — `SetAttribute()` to an integer,
+  `SetDoubleAttribute()` to 6 digits. Pass every floating-point XML attribute
+  through `Double2String()`, or values silently lose precision on write.
 - **`hid_t` is 64-bit** on modern HDF5. Never store one in an `int`; the
   truncation breaks every subsequent type comparison without a warning.
 - **`PrimTypeName` becomes the XML element name** — a space in a type name
