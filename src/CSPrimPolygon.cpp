@@ -234,31 +234,52 @@ bool CSPrimPolygon::IsInside(const double* inCoord, double tol)
 	return IsInsidePolygon(Coord[(m_NormDir+1)%3], Coord[(m_NormDir+2)%3], tol);
 }
 
+// put each edge into all strips it passes through
+void CSPrimPolygon::SortEdges()
+{
+	m_Strips.clear();
+	std::vector<double> u, v;
+	Ring(u, v);
+	size_t np = v.size();
+	if (np==0) return;
+	auto range = std::minmax_element(v.begin(), v.end());
+	m_StripStart = *range.first;
+	double height = *range.second - m_StripStart, sum = 0;
+	for (size_t i=0;i<np;++i)
+		sum += std::fabs(v[i]-v[(i+1)%np]);
+	// a line across the polygon meets sum/height edges on average, a strip about three times as many;
+	// an edge is in 1.5 strips on average, however long the edges are; a polygon without a height (0/0) has one
+	m_Strips.resize((size_t)std::max(1.0, np*(height/sum)/2));
+	m_StripsPerLength = std::min(m_Strips.size()/height, std::numeric_limits<double>::max());
+	for (size_t i=0;i<np;++i)
+	{
+		size_t prev = i ? i-1 : np-1;
+		for (size_t n=GetStrip(std::min(v[prev], v[i]));n<=GetStrip(std::max(v[prev], v[i]));++n)
+			m_Strips[n].push_back({u[prev], v[prev], u[i], v[i]});
+	}
+}
+
+// the first and the last strip also hold everything below and above the polygon
+size_t CSPrimPolygon::GetStrip(double y) const
+{
+	return (size_t)std::max(0.0, std::min((y-m_StripStart)*m_StripsPerLength, m_Strips.size()-1.0));
+}
+
 bool CSPrimPolygon::IsInsidePolygon(double x, double y, double tol) const
 {
 	if (vCoords.size()<2) return false;
 	int wn = 0;
 
-	size_t np = vCoords.size()/2;
-	double x1 = vCoords[2*np-2].GetValue();
-	double y1 = vCoords[2*np-1].GetValue();
-	double x2 = vCoords[0].GetValue();
-	double y2 = vCoords[1].GetValue();
-	bool startover = y1 >= y ? true : false;
-	bool endover;
-
-	for (size_t i=0;i<np;++i)
+	for (const auto& [x1, y1, x2, y2] : m_Strips[GetStrip(y)])
 	{
-		x2 = vCoords[2*i].GetValue();
-		y2 = vCoords[2*i+1].GetValue();
-
 		//check if coord is on a cartesian edge exactly
 		if ((x2==x1) && (x1==x) && ( ((y<y1) && (y>y2)) || ((y>y1) && (y<y2)) ))
 			return true;
 		if ((y2==y1) && (y1==y) && ( ((x<x1) && (x>x2)) || ((x>x1) && (x<x2)) ))
 			return true;
 
-		endover = y2 >= y ? true : false;
+		bool startover = y1 >= y;
+		bool endover = y2 >= y;
 		if (startover != endover)
 		{
 			if ((y2 - y)*(x2 - x1) <= (y2 - y1)*(x2 - x))
@@ -270,31 +291,24 @@ bool CSPrimPolygon::IsInsidePolygon(double x, double y, double tol) const
 				if (!endover) wn --;
 			}
 		}
-		startover = endover;
-		y1 = y2;
-		x1 = x2;
 	}
 	// return true if polygon is inside the polygon
 	if (wn != 0)
 		return true;
 
 	// or on an edge or corner, or within the tolerance of it
-	x1 = vCoords[2*np-2].GetValue();
-	y1 = vCoords[2*np-1].GetValue();
-	for (size_t i=0;i<np;++i)
-	{
-		x2 = vCoords[2*i].GetValue();
-		y2 = vCoords[2*i+1].GetValue();
-		double dx = x2-x1, dy = y2-y1;
-		double len2 = dx*dx+dy*dy;
-		double t = len2>0 ? ((x-x1)*dx+(y-y1)*dy)/len2 : 0;
-		t = std::max(0.0, std::min(1.0, t));
-		double ex = x1+t*dx-x, ey = y1+t*dy-y;
-		if (ex*ex+ey*ey<=tol*tol)
-			return true;
-		x1 = x2;
-		y1 = y2;
-	}
+	size_t last = GetStrip(y+tol);
+	for (size_t n=GetStrip(y-tol);n<=last;++n)
+		for (const auto& [x1, y1, x2, y2] : m_Strips[n])
+		{
+			double dx = x2-x1, dy = y2-y1;
+			double len2 = dx*dx+dy*dy;
+			double t = len2>0 ? ((x-x1)*dx+(y-y1)*dy)/len2 : 0;
+			t = std::max(0.0, std::min(1.0, t));
+			double ex = x1+t*dx-x, ey = y1+t*dy-y;
+			if (ex*ex+ey*ey<=tol*tol)
+				return true;
+		}
 	return false;
 }
 
@@ -334,8 +348,9 @@ bool CSPrimPolygon::Update(std::string *ErrStr)
 		PSErrorCode2Msg(EC,ErrStr);
 	}
 
-	//update local bounding box used to speedup IsInside()
+	//update local bounding box and strips used to speedup IsInside()
 	CalcBoundBox();
+	SortEdges();
 
 	return bOK;
 }

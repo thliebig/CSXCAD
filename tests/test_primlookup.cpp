@@ -18,7 +18,8 @@
 /*
   Test that GetPrimitivesByBoundBox() finds what IsInside() accepts: also a
   primitive that only the drawing tolerance or a full turn of the angle brings
-  into the box. And test the warnings of WarnUnusedPrimitves().
+  into the box. Test the warnings of WarnUnusedPrimitves(). And test that a
+  polygon looks at all edges near a point, and at few others.
 
   Build with -DCSXCAD_BUILD_TESTS=ON and run it through ctest:
 
@@ -30,14 +31,18 @@
 
 #include "ContinuousStructure.h"
 #include "CSPrimBox.h"
+#include "CSPrimPolygon.h"
 #include "CSPropConductingSheet.h"
 #include "CSPropExcitation.h"
 #include "CSPropLorentzMaterial.h"
 #include "CSPropMetal.h"
 
+#include <algorithm>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <string>
+#include <vector>
 
 static int fails = 0;
 #define CHECK(cond, msg) do { if (!(cond)) { std::cout << "FAIL: " << msg << "\n"; ++fails; } } while (0)
@@ -160,6 +165,101 @@ static void TestTieWarning()
 	CHECK(Warnings(csx).empty(), "after clear(): " << Warnings(csx));
 }
 
+//! A polygon in the plane z=0 that shows its strips
+class StripPolygon : public CSPrimPolygon
+{
+public:
+	StripPolygon(ContinuousStructure& csx) : CSPrimPolygon(csx.GetParameterSet(), NULL) {SetNormDir(2);}
+	using CSPrimPolygon::m_Strips;
+};
+
+//! Is (px, py) inside the polygon of the vertices c (x1, y1, x2, ..) or within tol of an edge: looks at all edges
+static bool Inside(const std::vector<double>& c, double px, double py, double tol)
+{
+	int turns = 0;
+	for (size_t i=0;i<c.size();i+=2)
+	{
+		const size_t next = (i+2)%c.size();
+		const double x = px-c[i], y = py-c[i+1], dx = c[next]-c[i], dy = c[next+1]-c[i+1];
+		const double len2 = dx*dx+dy*dy;
+		const double t = len2>0 ? std::max(0.0, std::min(1.0, (x*dx+y*dy)/len2)) : 0;
+		if ((x-t*dx)*(x-t*dx)+(y-t*dy)*(y-t*dy)<=tol*tol)
+			return true;
+		if ((y<0)!=(y<dy))
+			turns += (dx*y-dy*x>0) ? 1 : -1;
+	}
+	return turns!=0;
+}
+
+static void TestPolygon()
+{
+	ContinuousStructure csx;
+	std::mt19937 random(1);
+	// polygons of vertices on a raster, which cross and touch themselves, every other one with edges that rise by
+	// one at most, for more strips; points on the raster and half way between
+	for (int n=0;n<400;++n)
+	{
+		StripPolygon poly(csx);
+		std::vector<double> c;
+		const int count = 1+random()%30, rise = n%2 ? 1 : 7;
+		int y = random()%8;
+		for (int i=0;i<count;++i)
+		{
+			c.push_back(random()%8);
+			c.push_back(y);
+			y = std::max(0, std::min(7, y+(int)(random()%(2*rise+1))-rise));
+		}
+		for (double val : c)
+			poly.AddCoord(val);
+		int wrong = 0;
+		for (int k=0;k<100;++k)
+		{
+			if (k==50)
+				poly.SetCoord(1, c[1] = random()%8);
+			const double p[3] = {random()%19*0.5-1, random()%19*0.5-1, 0}, tol = 1e-9+random()%3*0.4;
+			wrong += poly.IsInside(p, tol)!=Inside(c, p[0], p[1], tol);
+		}
+		CHECK(wrong==0, "polygon " << n << " with " << count << " vertices: " << wrong << " of 100 points are wrong");
+	}
+
+	// a zigzag from y=100 to 200: 25 strips, each with its 4 edges, the one that ends where it starts, and the closing one
+	StripPolygon zigzag(csx), comb(csx), bar(csx), huge(csx), tiny(csx);
+	for (int n=0;n<=100;++n)
+	{
+		zigzag.AddCoord(n%2);
+		zigzag.AddCoord(100+n);
+		comb.AddCoord(n);
+		comb.AddCoord(n%2);
+		tiny.AddCoord(n%2);
+		tiny.AddCoord(n*1e-320);
+	}
+	zigzag.Update();
+	CHECK(zigzag.m_Strips.size()==25, "wrong number of strips: " << zigzag.m_Strips.size());
+	for (size_t n=0;n<zigzag.m_Strips.size();++n)
+		CHECK(zigzag.m_Strips[n].size()==(n ? 6 : 5), "strip " << n << " has " << zigzag.m_Strips[n].size() << " edges");
+	comb.Update();
+	CHECK(comb.m_Strips.size()==1, "every edge of the comb would be in " << comb.m_Strips.size() << " strips");
+	for (double val : {0,0, 0,1, 1,1, 2,1, 3,1, 3,0, 2,0, 1,0})
+		bar.AddCoord(val);
+	bar.Update();
+	CHECK(bar.m_Strips.size()==2, "a bar of 8 vertices, 2 of its edges upright, has " << bar.m_Strips.size() << " strips");
+	for (double val : {0.0,0.0, 8e307,0.0, 0.0,8e307})
+		huge.AddCoord(val);
+	huge.Update();
+	CHECK(huge.m_Strips.size()==1, "a huge triangle has " << huge.m_Strips.size() << " strips");
+	tiny.Update();
+	CHECK(tiny.m_Strips[0].size()==101, "the first strip of a tiny zigzag has " << tiny.m_Strips[0].size() << " edges");
+
+	// with the edges of its strip in other strips, a vertex is not found: no other strip is searched
+	const double vertex[3] = {1, 149, 0};
+	CHECK(zigzag.IsInside(vertex, 0.1), "a vertex must be inside");
+	zigzag.m_Strips[0] = zigzag.m_Strips[24] = zigzag.m_Strips[12];
+	zigzag.m_Strips[12].clear();
+	CHECK(!zigzag.IsInside(vertex, 0.1), "a search in strips away from the point");
+
+	CHECK(!StripPolygon(csx).IsInside(vertex, 1000), "a polygon without vertices has no inside");
+}
+
 int main()
 {
 	const double tol = 1e-3;
@@ -203,6 +303,7 @@ int main()
 
 	TestDescription();
 	TestTieWarning();
+	TestPolygon();
 
 	if (fails)
 	{

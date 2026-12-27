@@ -102,6 +102,8 @@ there are unreleased changes. It becomes the next release entry.
   leaves them out of boxes they miss; it kept every polygon. This speeds up
   the openEMS setup of models with many polygons (1600 polygons: 1276 s to
   48 s). `GetObjectArea()` and `InsertEdges2Grid()` now include them.
+- Polygons with many vertices are much faster: `IsInside()` only looks at the
+  edges near the point.
 - Matlab: `AddConductingSheet` falls back to `AddMetal` only for a zero
   conductivity, no longer for a zero thickness, and no longer warns about
   the range of conductivity and thickness.
