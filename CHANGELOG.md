@@ -98,6 +98,10 @@ there are unreleased changes. It becomes the next release entry.
 
 ### Fixed
 
+- With more than 16 primitives, the result where primitives of equal priority
+  overlap or touch depended on the compiler and on the number of primitives: an
+  unrelated box could change it. It no longer does. Such primitives still need
+  different priorities; which of them counts is not defined.
 - A broken PLY file for a polyhedron could crash or give wrong faces; it now
   fails, and the message says what is wrong. ASCII STL files with upper-case
   keywords, facets of more than three corners, or no `endsolid` now load.
