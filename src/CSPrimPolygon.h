@@ -75,6 +75,10 @@ protected:
 	int PointsDimension() const;
 	//! \a x, \a y (along (norm+1)%3 and (norm+2)%3) inside the polygon, or within \a tol of its edges
 	bool IsInsidePolygon(double x, double y, double tol) const;
+	//! sort the edges into strips across y, so that IsInsidePolygon() only looks at those near the point
+	void SortEdges();
+	//! the strip that holds \a y, for a \a y outside of the polygon the first or last one
+	size_t GetStrip(double y) const;
 	//! the points of the polygon in its plane (\a u, \a v along (norm+1)%3 and (norm+2)%3) with the loops
 	//! around and the triangles of what IsInside() counts as inside, see CSTriangles::PolygonRegion()
 	bool Region(std::vector<double>& u, std::vector<double>& v, std::vector<std::vector<size_t>>& loops,
@@ -90,5 +94,9 @@ protected:
 	int m_NormDir;
 	///The polygon plane elevation in direction of the normal vector
 	ParameterScalar Elevation;
+	struct Edge {double x1, y1, x2, y2;};
+	///The edges that pass through each strip, up to date as the bounding box
+	std::vector<std::vector<Edge>> m_Strips;
+	double m_StripStart, m_StripsPerLength;
 };
 
