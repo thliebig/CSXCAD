@@ -47,6 +47,8 @@ there are unreleased changes. It becomes the next release entry.
   which should get different priorities; two metals do not count.
   `WarnUnusedPrimitves()` prints it, after a lookup that marks the primitives it
   finds as used.
+- C++: `GetPrimitivesByBoundBox()` can search among given primitives instead of
+  all, e.g. for many boxes within a larger one.
 
 ### Changed
 
