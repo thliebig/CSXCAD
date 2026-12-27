@@ -124,6 +124,12 @@ class Test_CSXCAD(unittest.TestCase):
         mat_prims = self.csx.GetAllPrimitives(prop_type=CSProperties.PropertyType.MATERIAL)
         self.assertEqual(len(mat_prims), 1)
 
+    def test_sort_keeps_order_of_equal_priorities(self):
+        # many boxes: std::sort still keeps the order of up to 16 (GCC) or 32 (MSVC)
+        metal = self.csx.AddMetal('metal')
+        boxes = [metal.AddBox([0, 0, 0], [1, 1, 1], priority=n%2) for n in range(100)]
+        self.assertEqual(self.csx.GetAllPrimitives(sort=True), boxes[1::2] + boxes[::2])
+
     def test_cylindrical_mesh_primitive(self):
         # a primitive added to a cylindrical structure tests the points as (r, a, z),
         # not as (x, y, z)

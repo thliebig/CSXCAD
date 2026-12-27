@@ -280,6 +280,26 @@ int main()
 		CHECK(cyl.GetGrid()->GetQtyLines(0)==0, "the x extent of a polygon is not its radius: " << cyl.GetGrid()->GetLinesAsString(0));
 	}
 
+	// ---- 4. the primitives of a box in the order they were added, or by priority with equal ones in that order
+	{
+		ContinuousStructure csx;
+		CSPropMaterial* mat = material(csx);
+		std::vector<CSPrimitives*> added, high, low;
+		for (int i=0;i<100;++i)    // many: std::sort still keeps the order of up to 16 (GCC) or 32 (MSVC)
+		{
+			added.push_back(new CSPrimBox(csx.GetParameterSet(), mat));
+			added.back()->SetPriority(i%2);
+			(i%2 ? high : low).push_back(added.back());
+		}
+		csx.Update();
+		std::vector<CSPrimitives*> byPriority = high;
+		byPriority.insert(byPriority.end(), low.begin(), low.end());
+		double box[6] = {-1,1, -1,1, -1,1};
+		CHECK(csx.GetPrimitivesByBoundBox(box)==added, "unsorted primitives must keep the order they were added in");
+		CHECK(csx.GetPrimitivesByBoundBox(box, true)==byPriority, "primitives of equal priority must keep the order they were added in");
+		CHECK(csx.GetPrimitivesByBoundBox(box, true, CSProperties::METAL).empty(), "a material is no metal");
+	}
+
 	if (fails)
 	{
 		std::cout << fails << " check(s) failed\n";
