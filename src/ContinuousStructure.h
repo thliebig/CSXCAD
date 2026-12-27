@@ -25,6 +25,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <atomic>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -120,9 +121,16 @@ public:
 	 */
 	CSProperties** GetPropertiesByCoordsPriority(const double* coords, CSProperties::PropertyType type=CSProperties::ANY, bool markFoundAsUsed=false);
 
+	//! Get a property by its priority at a given coordinate from a list of primitives, sorted by priority.
+	/*!
+	With \a markFoundAsUsed it also looks for a tie: another primitive of the same priority but of a different
+	property that contains the coordinate too. Which of the two counts is not defined, so they should have
+	different priorities. Two metals are no tie, e.g. a via that touches its pad. WarnUnusedPrimitves() names the
+	first tie found since the last Update().
+	 */
 	CSProperties* GetPropertyByCoordPriority(const double* coord, const std::vector<CSPrimitives*>& primList, bool markFoundAsUsed=false, CSPrimitives** foundPrimitive=NULL);
 
-	//! Check and warn for unused primitives in properties of given type
+	//! Check and warn for unused primitives in properties of given type, and for a tie met by GetPropertyByCoordPriority()
 	void WarnUnusedPrimitves(std::ostream& stream, CSProperties::PropertyType type=CSProperties::ANY);
 
 	//! Show status of all properties with given type
@@ -221,6 +229,9 @@ protected:
 
 	double ObjArea[6];
 	double dDrawingTol;
+
+	std::atomic<bool> m_TieFound;   //!< a lookup met two primitives of equal priority
+	std::string m_TieWarning;       //!< the warning about them, written by the one thread that sets m_TieFound
 
 	std::string ErrString;
 	unsigned int UniqueIDCounter;
