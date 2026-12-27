@@ -42,6 +42,11 @@ there are unreleased changes. It becomes the next release entry.
 - C++: `CSPrimitives::GetDescription()` gives the type, ID and property of a
   primitive for messages. The warning about an unused primitive uses it and now
   says which one it is.
+- A warning if two primitives of equal priority but different properties share a
+  point, e.g. in the face between two layers of a board. It names one such pair,
+  which should get different priorities; two metals do not count.
+  `WarnUnusedPrimitves()` prints it, after a lookup that marks the primitives it
+  finds as used.
 
 ### Changed
 

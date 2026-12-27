@@ -344,6 +344,26 @@ CSProperties** ContinuousStructure::GetPropertiesByCoordsPriority(const double* 
 	return NULL;
 }
 
+// Find another primitive with the priority of primList[pos] that contains the point too, but belongs to a
+// different property. Two metals do not count, nor does a source, a probe etc.
+static CSPrimitives* FindTie(const std::vector<CSPrimitives*>& primList, size_t pos, const double* coord, double tol)
+{
+	const int types = CSProperties::METAL | CSProperties::MATERIAL;
+	const int priority = primList.at(pos)->GetPriority();
+	CSProperties* prop = primList.at(pos)->GetProperty();
+	const int type = prop->GetType() & types;
+	for (size_t i=pos+1;(i<primList.size()) && (primList.at(i)->GetPriority()==priority);++i)
+	{
+		CSProperties* other = primList.at(i)->GetProperty();
+		const int otherType = other->GetType() & types;
+		if ((other==prop) || !type || !otherType || (type & otherType & CSProperties::METAL))
+			continue;
+		if (primList.at(i)->IsInside(coord,tol))
+			return primList.at(i);
+	}
+	return NULL;
+}
+
 CSProperties* ContinuousStructure::GetPropertyByCoordPriority(const double* coord, const std::vector<CSPrimitives*>& primList, bool markFoundAsUsed, CSPrimitives** foundPrimitive)
 {
 	CSProperties* prop = NULL;
@@ -357,6 +377,19 @@ CSProperties* ContinuousStructure::GetPropertyByCoordPriority(const double* coor
 			// written only once: the setup of a solver looks up from many threads
 			if (markFoundAsUsed && !primList.at(i)->GetPrimitiveUsed())
 				primList.at(i)->SetPrimitiveUsed(true);
+			// one tie is enough for WarnUnusedPrimitves()
+			if (markFoundAsUsed && !m_TieFound.load(std::memory_order_relaxed))
+			{
+				CSPrimitives* tie = FindTie(primList, i, coord, dDrawingTol);
+				if (tie && !m_TieFound.exchange(true))
+				{
+					std::stringstream text;
+					text << "Warning: " << primList.at(i)->GetDescription() << " and " << tie->GetDescription()
+						<< " have the same priority " << tie->GetPriority() << " and share the point (" << coord[0] << ", "
+						<< coord[1] << ", " << coord[2] << "). Give them different priorities. There may be more such pairs.";
+					m_TieWarning = text.str();
+				}
+			}
 			// break as soon as a primitive is found since it is expected that the vPrim vector is priority sorted!
 			break;
 		}
@@ -372,6 +405,8 @@ void ContinuousStructure::WarnUnusedPrimitves(std::ostream& stream, CSProperties
 			vProperties.at(i)->WarnUnusedPrimitves(stream);
 		}
 	}
+	if (m_TieFound)
+		stream << m_TieWarning << std::endl;
 }
 
 void ContinuousStructure::ShowPropertyStatus(std::ostream& stream, CSProperties::PropertyType type)
@@ -456,6 +491,7 @@ double* ContinuousStructure::GetObjectArea(CSProperties::PropertyType type)
 std::string ContinuousStructure::Update()
 {
 	ErrString.clear();
+	m_TieFound=false;
 
 	for (size_t i=0;i<vProperties.size();++i)
 		vProperties.at(i)->Update(&ErrString);
@@ -471,6 +507,7 @@ void ContinuousStructure::clear()
 {
 	UniqueIDCounter=0;
 	dDrawingTol=0;
+	m_TieFound=false;
 	maxID=0;
 	m_BG_Mat.Reset();
 	for (unsigned int n=0;n<vProperties.size();++n)

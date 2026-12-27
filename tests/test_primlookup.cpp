@@ -30,6 +30,9 @@
 
 #include "ContinuousStructure.h"
 #include "CSPrimBox.h"
+#include "CSPropConductingSheet.h"
+#include "CSPropExcitation.h"
+#include "CSPropLorentzMaterial.h"
 #include "CSPropMetal.h"
 
 #include <iostream>
@@ -76,6 +79,87 @@ static void TestDescription()
 	CHECK(alone.GetDescription()=="Box (ID: 7)", "wrong without a property: " << alone.GetDescription());
 }
 
+//! A box from x=y=0 to 4 that counts how often it is asked for a point
+class CountingBox : public CSPrimBox
+{
+public:
+	CountingBox(CSProperties* prop, double z0, double z1, int prio=10) : CSPrimBox(prop->GetParameterSet(), prop)
+	{
+		const double coords[6] = {0,4, 0,4, z0,z1};
+		for (int n=0;n<6;++n)
+			SetCoord(n, coords[n]);
+		SetPriority(prio);
+	}
+	virtual bool IsInside(const double* coord, double tol=0) {++asked; return CSPrimBox::IsInside(coord, tol);}
+	int asked = 0;
+};
+
+//! The warning about equal priorities after a lookup at (2, 0.5, z)
+static std::string LookUp(ContinuousStructure& csx, double z, bool update=true, bool mark=true)
+{
+	const double p[3] = {2, 0.5, z};
+	if (update)
+		csx.Update();
+	csx.GetPropertyByCoordPriority(p, csx.GetAllPrimitives(true), mark);
+	const std::string text = Warnings(csx);
+	const size_t start = text.find("Warning: Box");
+	return start==std::string::npos ? "" : text.substr(start);
+}
+
+static void TestTieWarning()
+{
+	ContinuousStructure csx;
+	ParameterSet* ps = csx.GetParameterSet();
+	csx.SetDrawingTolerance(0.25);
+	CSPropMaterial* laminate = new CSPropMaterial(ps);
+	CSPropMetal* metal = new CSPropMetal(ps);
+	CSPropConductingSheet* sheet = new CSPropConductingSheet(ps);
+	CSPropExcitation* source = new CSPropExcitation(ps);
+	CSPropLorentzMaterial* lorentz = new CSPropLorentzMaterial(ps);
+	CSPropMaterial* mask = new CSPropMaterial(ps);
+	for (CSProperties* prop : {(CSProperties*)laminate, (CSProperties*)metal, (CSProperties*)sheet, (CSProperties*)source,
+	                           (CSProperties*)lorentz, (CSProperties*)mask})
+		csx.AddProperty(prop);
+	laminate->SetName("laminate");
+	mask->SetName("mask");
+
+	// two overlapping boxes of equal priority, each pair in its own place
+	const struct {CSProperties *first, *second; bool tie;} pairs[] = {
+		{laminate, mask, true}, {laminate, lorentz, true}, {laminate, metal, true}, {sheet, mask, true},
+		{laminate, laminate, false}, {metal, sheet, false}, {laminate, source, false}, {source, mask, false}};
+	double z = 0;
+	for (const auto& pair : pairs)
+	{
+		new CountingBox(pair.first, z, z+1);
+		new CountingBox(pair.second, z, z+1);
+		CHECK(LookUp(csx, z+0.5).empty()!=pair.tie, "pair at z=" << z << ": " << LookUp(csx, z+0.5));
+		z += 4;
+	}
+	// a tie counts only for the primitive that wins
+	new CountingBox(metal, 0, 1, 20);
+	CHECK(LookUp(csx, 0.5).empty(), "a tie below another primitive: " << LookUp(csx, 0.5));
+
+	// two that touch at z=101
+	CountingBox* low = new CountingBox(laminate, 100, 101);
+	new CountingBox(laminate, 200, 201); // between the two in the list
+	CountingBox* high = new CountingBox(mask, 101, 102);
+	CHECK(LookUp(csx, 101, true, false).empty() && (high->asked==0), "a lookup that marks nothing looks for a tie");
+	CHECK(!LookUp(csx, 100.75).empty() && !LookUp(csx, 101.25).empty(), "at the tolerance: shared");
+	CHECK(LookUp(csx, 100.7499).empty() && LookUp(csx, 101.2501).empty(), "beyond the tolerance: not shared");
+	const std::string text = "Warning: Box (ID: " + std::to_string(low->GetID()) + ") of 'laminate' and Box (ID: "
+		+ std::to_string(high->GetID()) + ") of 'mask' have the same priority 10 and share the point (2, 0.5, 101). "
+		"Give them different priorities. There may be more such pairs.\n";
+	CHECK(LookUp(csx, 101)==text, "wrong text: " << LookUp(csx, 101));
+
+	// the first tie stays, whatever happens to its primitives; nobody looks for another one
+	high->asked = 0;
+	CHECK((LookUp(csx, 100.9, false)==text) && (high->asked==0), "a second search: " << LookUp(csx, 100.9, false));
+	delete high;
+	CHECK(LookUp(csx, 101, false)==text, "without one of the two: " << LookUp(csx, 101, false));
+	csx.clear();
+	CHECK(Warnings(csx).empty(), "after clear(): " << Warnings(csx));
+}
+
 int main()
 {
 	const double tol = 1e-3;
@@ -118,6 +202,7 @@ int main()
 	}
 
 	TestDescription();
+	TestTieWarning();
 
 	if (fails)
 	{
