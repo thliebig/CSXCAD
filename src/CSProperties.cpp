@@ -266,6 +266,7 @@ void CSProperties::AddPrimitive(CSPrimitives *prim)
 		std::cerr << __func__ << ": Error, primitive is already owned by this property!" << std::endl;
 		return;
 	}
+	prim->SetProperty(NULL);   // takes it from another property, which owns it until then
 	prim->SetOwner(this);
 	vPrimitives.push_back(prim);
 	// the coordinate system of the mesh, as SetCoordInputType() gives it to the primitives
@@ -318,6 +319,7 @@ CSPrimitives* CSProperties::TakePrimitive(size_t index)
 	std::vector<CSPrimitives*>::iterator iter=vPrimitives.begin()+index;
 	vPrimitives.erase(iter);
 	prim->SetOwner(NULL);   // ownership is handed back to the caller
+	prim->SetProperty(NULL);
 	return prim;
 }
 

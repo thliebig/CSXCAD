@@ -240,8 +240,18 @@ int main()
 		CSPrimitives* taken = mat->TakePrimitive(0);
 		CHECK(taken == box, "TakePrimitive returned the wrong primitive");
 		CHECK(box->GetOwner() == NULL, "TakePrimitive must give ownership back");
+		CHECK(box->GetProperty() == NULL, "TakePrimitive must leave the primitive without a property");
 		mat->AddPrimitive(box);
 		CHECK(box->GetOwner() == mat, "AddPrimitive must take ownership again");
+
+		CSPropMaterial* other = new CSPropMaterial(csx.GetParameterSet());
+		other->AddPrimitive(box);
+		CHECK(box->GetOwner() == other && box->GetProperty() == other, "AddPrimitive must take the primitive over");
+		CHECK(mat->GetQtyPrimitives() == 0 && other->GetQtyPrimitives() == 1, "a primitive must move to its new property");
+		CHECK(csx.ReplaceProperty(mat, other), "the property was not found");
+		mat = new CSPropMaterial(csx.GetParameterSet());
+		CHECK(csx.ReplaceProperty(other, mat), "the property was not found");
+		CHECK(box->GetOwner() == mat && box->GetProperty() == mat, "ReplaceProperty must hand the primitives over");
 
 		csx.RemoveProperty(mat);
 		CHECK(mat->GetOwner() == NULL, "RemoveProperty must give ownership back");

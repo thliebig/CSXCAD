@@ -108,6 +108,9 @@ there are unreleased changes. It becomes the next release entry.
 
 ### Fixed
 
+- C++: `CSProperties::AddPrimitive()` of a primitive that belonged to another
+  property, and so `ReplaceProperty()`, left it without an owner. After
+  `TakePrimitive()` it still used its old property when deleted.
 - With more than 16 primitives, the result where primitives of equal priority
   overlap or touch depended on the compiler and on the number of primitives: an
   unrelated box could change it. It no longer does. Such primitives still need
