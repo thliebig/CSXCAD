@@ -99,7 +99,6 @@ bool ContinuousStructure::ReplaceProperty(CSProperties* oldProp, CSProperties* n
 			while (prim!=NULL)
 			{
 				newProp->AddPrimitive(prim);
-				prim->SetProperty(newProp);
 				prim=oldProp->GetPrimitive(0);
 			}
 			delete *iter;

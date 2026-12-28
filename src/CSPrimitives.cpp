@@ -95,7 +95,7 @@ CSPrimitives::CSPrimitives(CSPrimitives* prim, CSProperties *prop)
 {
 	this->Init();
 	if (prop==NULL)
-		SetProperty(prim->clProperty);
+		SetProperty(prim->GetProperty());
 	else
 		SetProperty(prop);
 	clParaSet=prim->clParaSet;
@@ -116,7 +116,6 @@ CSPrimitives::CSPrimitives(ParameterSet* paraSet, CSProperties* prop)
 
 void CSPrimitives::Init()
 {
-	clProperty=NULL;
 	clParaSet=NULL;
 	m_Transform=NULL;
 	uiID=g_PrimUniqueIDCounter++;
@@ -149,19 +148,29 @@ bool CSPrimitives::HasTransform() const
 
 void CSPrimitives::SetProperty(CSProperties *prop)
 {
-	if ((GetOwner()!=NULL) && (GetOwner()!=prop))
-		clProperty->RemovePrimitive(this);
-	clProperty=prop;
-	if (GetOwner()!=prop)   // it has none now
+	CSProperties* old = GetProperty();
+	if (old==prop)
+		return;
+	if (old!=NULL)
+		old->RemovePrimitive(this);
+	if (prop!=NULL)
 		prop->AddPrimitive(this);
+}
+
+CSProperties* CSPrimitives::GetProperty() const
+{
+	CSObject* owner = GetOwner();
+	if ((owner==NULL) || (owner->GetObjectKind()!=PROPERTY))
+		return NULL;
+	return static_cast<CSProperties*>(owner);
 }
 
 // type, ID and property for a message
 std::string CSPrimitives::GetDescription() const
 {
 	std::string text = PrimTypeName + " (ID: " + std::to_string(uiID) + ")";
-	if (clProperty!=NULL)
-		text += " of '" + clProperty->GetName() + "'";
+	if (GetProperty()!=NULL)
+		text += " of '" + GetProperty()->GetName() + "'";
 	return text;
 }
 
@@ -169,8 +178,7 @@ CSPrimitives::~CSPrimitives()
 {
 	// notify early, so that we are invalidated before the transform we delete below
 	NotifyDestruction(this);
-	if (clProperty!=NULL)
-		clProperty->RemovePrimitive(this);
+	SetProperty(NULL);
 	delete m_Transform;
 	m_Transform=NULL;
 }

@@ -273,7 +273,6 @@ void CSProperties::AddPrimitive(CSPrimitives *prim)
 	// already there: a new primitive starts Cartesian and would test the points of a
 	// cylindrical mesh as x/y/z. Without an update, the primitive is not complete yet.
 	prim->SetCoordInputType(coordInputType, false);
-	prim->SetProperty(this);
 }
 
 bool CSProperties::HasPrimitive(CSPrimitives *prim)
@@ -295,7 +294,6 @@ void CSProperties::RemovePrimitive(CSPrimitives *prim)
 			std::vector<CSPrimitives*>::iterator iter=vPrimitives.begin()+i;
 			vPrimitives.erase(iter);
 			prim->SetOwner(NULL);   // ownership is handed back to the caller
-			prim->SetProperty(NULL);
 			return;
 		}
 	}
@@ -319,7 +317,6 @@ CSPrimitives* CSProperties::TakePrimitive(size_t index)
 	std::vector<CSPrimitives*>::iterator iter=vPrimitives.begin()+index;
 	vPrimitives.erase(iter);
 	prim->SetOwner(NULL);   // ownership is handed back to the caller
-	prim->SetProperty(NULL);
 	return prim;
 }
 

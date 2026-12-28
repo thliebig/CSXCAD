@@ -92,7 +92,8 @@ public:
 
 	//! Get the object that owns, and will destroy, this one. NULL if unowned.
 	CSObject* GetOwner() const {return m_owner;}
-	//! Set the owner, NULL when ownership is given up again. \sa GetOwner
+	//! Set the owner, NULL when ownership is given up again. Only for the owner itself: a property owns
+	//! exactly the primitives in its list. \sa GetOwner
 	void SetOwner(CSObject* owner) {m_owner = owner;}
 
 	//! True if somebody else will destroy this object. \sa SetOwnedExternally

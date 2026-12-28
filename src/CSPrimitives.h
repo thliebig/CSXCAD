@@ -99,8 +99,8 @@ public:
 
 	//! Set or change the property for this primitive.
 	void SetProperty(CSProperties *prop);
-	//! Get the property for this primitive.
-	CSProperties* GetProperty() {return clProperty;}
+	//! Get the property for this primitive: its owner, NULL if that is not a property.
+	CSProperties* GetProperty() const;
 
 	ParameterSet* GetParameterSet() {return clParaSet;}
 
@@ -263,7 +263,6 @@ protected:
 	CoordinateSystem m_MeshType;
 	PrimitiveType Type;
 	ParameterSet* clParaSet;
-	CSProperties* clProperty;
 	CSTransform* m_Transform;
 	std::string PrimTypeName;
 	std::atomic<bool> m_Primtive_Used;   //!< atomic: the lookups may run on several threads
