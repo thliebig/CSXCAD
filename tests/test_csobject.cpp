@@ -39,6 +39,7 @@
 
 #include <iostream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -253,9 +254,24 @@ int main()
 		CHECK(csx.ReplaceProperty(other, mat), "the property was not found");
 		CHECK(box->GetOwner() == mat && box->GetProperty() == mat, "ReplaceProperty must hand the primitives over");
 
+		// a primitive is in the list once, and stays at its place
+		std::ostringstream log;
+		std::streambuf* buf = std::cerr.rdbuf(log.rdbuf());
+		new CSPrimBox(csx.GetParameterSet(), mat);
+		box->SetProperty(mat);
+		CHECK(log.str().empty(), "unexpected message: " << log.str());
+		mat->AddPrimitive(box);
+		std::cerr.rdbuf(buf);
+		CHECK(!log.str().empty(), "a second AddPrimitive must be refused");
+		CHECK(mat->GetQtyPrimitives() == 2 && mat->GetPrimitive(0) == box, "the list must not change");
+
 		csx.RemoveProperty(mat);
 		CHECK(mat->GetOwner() == NULL, "RemoveProperty must give ownership back");
-		delete mat;   // we own it again, and it takes the box with it
+		g_order.clear();
+		box->SetDestructionCallback(gone, (void*)"first");
+		mat->GetPrimitive(1)->SetDestructionCallback(gone, (void*)"second");
+		delete mat;   // we own it again, and it takes the boxes with it
+		CHECK(g_order.size()==2 && g_order[0]=="second", "the last primitive must be deleted first");
 	}
 
 	// ---- 11. a copy is a different object, it inherits neither hook nor owner

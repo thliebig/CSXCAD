@@ -105,6 +105,8 @@ there are unreleased changes. It becomes the next release entry.
 - Matlab: `AddConductingSheet` falls back to `AddMetal` only for a zero
   conductivity, no longer for a zero thickness, and no longer warns about
   the range of conductivity and thickness.
+- Models with many primitives are built, read and deleted much faster. The time
+  grew with the square of the number of primitives of a property.
 
 ### Fixed
 

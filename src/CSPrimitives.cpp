@@ -149,10 +149,10 @@ bool CSPrimitives::HasTransform() const
 
 void CSPrimitives::SetProperty(CSProperties *prop)
 {
-	if ((clProperty!=NULL) && (clProperty!=prop))
+	if ((GetOwner()!=NULL) && (GetOwner()!=prop))
 		clProperty->RemovePrimitive(this);
 	clProperty=prop;
-	if ((prop!=NULL) && (!prop->HasPrimitive(this)))
+	if (GetOwner()!=prop)   // it has none now
 		prop->AddPrimitive(this);
 }
 

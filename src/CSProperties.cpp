@@ -94,7 +94,7 @@ CSProperties::~CSProperties()
 	// notify early, so that we are invalidated before the primitives we delete below
 	NotifyDestruction(this);
 	while (vPrimitives.size()>0)
-		DeletePrimitive(vPrimitives.back());
+		delete TakePrimitive(vPrimitives.size()-1);
 	delete coordParaSet;
 	coordParaSet=NULL;
 }
@@ -261,7 +261,7 @@ bool CSProperties::Write2XML(TiXmlNode& root, bool parameterised, bool sparse)
 
 void CSProperties::AddPrimitive(CSPrimitives *prim)
 {
-	if (HasPrimitive(prim)==true)
+	if (prim->GetOwner()==this)
 	{
 		std::cerr << __func__ << ": Error, primitive is already owned by this property!" << std::endl;
 		return;
