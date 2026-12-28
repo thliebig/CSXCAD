@@ -22,8 +22,9 @@
 //! Continuous Structure Conducting Sheet Property: a conductor with finite conductivity
 /*!
   A conductor with finite conductivity, e.g. copper. Its primitives give its shape; a 2D primitive (a sheet)
-  has no thickness of its own and takes Thickness. The optional Roughness is the rms height of the surface
-  profile (Rq); 0 is a smooth surface. How a solver models the conductor and its roughness is up to the solver.
+  has no thickness of its own and takes Thickness. A solver may use it for bodies thinner than the mesh, too.
+  The optional Roughness is the rms height of the surface profile (Rq); 0 is a smooth surface. How a solver
+  models the conductor and its roughness is up to the solver.
   A material with Kappa (CSPropMaterial) describes a conductor with finite conductivity too, as a lossy medium.
   */
 class CSXCAD_EXPORT CSPropConductingSheet : public CSPropMetal
@@ -51,9 +52,9 @@ public:
 	//! Get the Conductivity as a string
 	const std::string GetConductivityTerm() {return Conductivity.GetString();}
 
-	//! Set the Thickness, for 2D primitives, which have none of their own
+	//! Set the Thickness of 2D primitives, which have none of their own; a solver may use it for thin bodies, too
 	void SetThickness(double val) {Thickness.SetValue(val);}
-	//! Set the Thickness, for 2D primitives, which have none of their own
+	//! Set the Thickness of 2D primitives, which have none of their own; a solver may use it for thin bodies, too
 	int  SetThickness(const std::string val)  {return Thickness.SetValue(val);}
 	//! Get the Thickness
 	double GetThickness() {return Thickness.GetValue();}

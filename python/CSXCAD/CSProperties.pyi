@@ -1154,9 +1154,10 @@ class CSPropConductingSheet(CSPropMetal):
     A conductor with finite conductivity, e.g. copper.
 
     Its primitives give its shape; a 2D primitive (a sheet) has no thickness
-    of its own and takes `thickness`. An optional surface roughness
-    describes the rms height of the surface profile. How a solver models the
-    conductor and its roughness is up to the solver.
+    of its own and takes `thickness`. A solver may use it for bodies thinner
+    than the mesh, too. An optional surface roughness describes the rms height
+    of the surface profile. How a solver models the conductor and its
+    roughness is up to the solver.
 
     For a perfect conductor see :class:`CSPropMetal`. A
     :class:`CSPropMaterial` with `kappa` describes a conductor with finite
@@ -1175,8 +1176,9 @@ class CSPropConductingSheet(CSPropMetal):
         conductivity : float, optional
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
-            Thickness for 2D primitives, which have none of their own, in m,
-            e.g. 18e-6.
+            Thickness of 2D primitives, which have none of their own, in m,
+            e.g. 18e-6. A solver may use it for bodies thinner than the mesh,
+            too.
         roughness : float, optional
             Surface roughness, the rms height of the surface profile (Rq),
             in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
@@ -1215,7 +1217,8 @@ class CSPropConductingSheet(CSPropMetal):
         """
     def SetThickness(self, val: float) -> None:
         """
-        Set the thickness for 2D primitives, which have none of their own.
+        Set the thickness of 2D primitives, which have none of their own. A
+        solver may use it for bodies thinner than the mesh, too.
 
         Parameters
         ----------
@@ -1224,7 +1227,7 @@ class CSPropConductingSheet(CSPropMetal):
         """
     def GetThickness(self) -> float:
         """
-        Get the thickness for 2D primitives, which have none of their own.
+        Get the thickness of 2D primitives, see :meth:`SetThickness`.
 
         Returns
         -------

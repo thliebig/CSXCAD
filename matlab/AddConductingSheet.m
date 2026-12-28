@@ -5,8 +5,8 @@ function CSX = AddConductingSheet(CSX, name, conductivity, thickness, varargin)
 % given name. For a perfect conductor see AddMetal; AddMaterial with 'Kappa'
 % describes a conductor with finite conductivity too, as a lossy medium.
 % Remember to add at least one or more geometrical primitives to any
-% property. The thickness is for 2D primitives, which have none of their
-% own.
+% property. The thickness is that of 2D primitives, which have none of their
+% own. A solver may use it for bodies thinner than the mesh, too.
 %
 % optional arguments:
 % - 'Roughness':    surface roughness, the rms height of the surface

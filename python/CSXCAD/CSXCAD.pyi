@@ -520,8 +520,9 @@ class ContinuousStructure:
         conductivity : float, optional
             Conductivity, in S/m, e.g. 56e6 for copper.
         thickness : float, optional
-            Thickness for 2D primitives, which have none of their own, in m,
-            e.g. 18e-6.
+            Thickness of 2D primitives, which have none of their own, in m,
+            e.g. 18e-6. A solver may use it for bodies thinner than the mesh,
+            too.
         roughness : float, optional
             Surface roughness, the rms height of the surface profile (Rq),
             in m, e.g. 1e-6; 0, the default, is a smooth surface. For a
