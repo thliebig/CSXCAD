@@ -23,6 +23,7 @@
 #include <hdf5_hl.h>
 
 #include "CSModeData.h"
+#include "HDF5Utils.h"
 
 namespace {
 
@@ -87,7 +88,8 @@ bool CSModeData::ReadFromHDF5(const std::string& filename)
 	}
 
 	double version = 0.0;
-	H5LTget_attribute_double(fid, "/", "Version", &version);
+	if (HDF5AttributeSize(fid, "/", "Version")==1)
+		H5LTget_attribute_double(fid, "/", "Version", &version);
 	if (version < 1.0)
 	{
 		std::cerr << "CSModeData: unsupported or missing Version attribute in '" << filename << "'\n";

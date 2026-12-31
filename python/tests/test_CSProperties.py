@@ -426,6 +426,24 @@ class Test_CSPrimMethods(unittest.TestCase):
         finally:
             os.remove(path)
 
+    @unittest.skipUnless(HAS_H5PY, 'h5py not available')
+    def test_excitation_weight_file_version_array(self):
+        # there is room for one value only, such a file is not loaded
+        fd, path = tempfile.mkstemp(suffix='.h5')
+        os.close(fd)
+        try:
+            x = np.array([0.0, 1.0])
+            write_mode_hdf5(path, x, x, np.ones((2, 2)), np.ones((2, 2)))
+            with h5py.File(path, 'a') as f:
+                f.attrs['Version'] = np.ones(4000)
+            prop = CSProperties.CSPropExcitation(self.pset, exc_type=0,
+                                                 exc_val=[1.0, 1.0, 1.0])
+            prop.SetPropagationDir([0, 0, 1])
+            prop.SetWeightFile(path)
+            self.assertEqual(prop.GetWeightedExcitation(0, [0.5, 0.5, 0]), 0.0)
+        finally:
+            os.remove(path)
+
     @unittest.skipUnless(HAS_H5PY and HAS_SCIPY, 'h5py and scipy required')
     def test_excitation_weight_file_te10(self):
         # TE10 mode of a WR-90 rectangular waveguide (a=22.86mm, b=10.16mm),
@@ -904,6 +922,21 @@ class TestDiscMaterialData(unittest.TestCase):
                     ds = f.create_dataset('DiscData', shape=shape,
                                           dtype=np.uint8, chunks=True)
                     ds.attrs.update(attrs)
+                self.assertFalse(self.mat.ReadFile())
+
+    def test_attributes_of_the_wrong_size_are_rejected(self):
+        # HDF5 reads all values of an attribute, however many there are
+        cases = {
+            'table too long': ('DiscData', 'epsR', np.ones(8000, np.float32)),
+            'table too short': ('DiscData', 'kappa', np.zeros(1, np.float32)),
+            'DB_Size': ('DiscData', 'DB_Size', np.full(8000, 3, np.int32)),
+            'Version': ('/', 'Version', np.full(4000, 2.0)),
+        }
+        for name, (obj, attr, value) in cases.items():
+            with self.subTest(name):
+                self._write_hdf5()
+                with h5py.File(self.fn, 'a') as f:
+                    f[obj].attrs[attr] = value
                 self.assertFalse(self.mat.ReadFile())
 
     def test_polydata_model_without_file(self):

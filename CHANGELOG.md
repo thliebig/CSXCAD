@@ -167,6 +167,9 @@ there are unreleased changes. It becomes the next release entry.
   now keeps 15, as for all other numbers.
 - A discrete material with more than 2^32 voxels could crash or return
   wrong materials.
+- A discrete material or mode file with an attribute of the wrong length,
+  e.g. a material table longer than `DB_Size`, could crash; it is rejected
+  now.
 
 ### Build
 

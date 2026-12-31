@@ -25,6 +25,7 @@
 
 #include "ParameterCoord.h"
 #include "CSPropDiscMaterial.h"
+#include "HDF5Utils.h"
 
 namespace {
 void* ReadDataSet(std::string filename, std::string d_name, hid_t type_id, int &rank, size_t &size, bool debug=false)
@@ -430,10 +431,9 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 		return false;
 	}
 
-	double ver;
-	herr_t status = H5LTget_attribute_double(file_id, "/", "Version", &ver);
-	if (status < 0)
-		ver = 1.0;
+	double ver = 1.0;
+	if (HDF5AttributeSize(file_id, "/", "Version")==1)
+		H5LTget_attribute_double(file_id, "/", "Version", &ver);
 
 	if (ver<2.0)
 	{
@@ -442,13 +442,26 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 		return false;
 	}
 
-	int db_size;
-	status = H5LTget_attribute_int(file_id, "/DiscData", "DB_Size", &db_size);
-	if (status<0)
+	int db_size = -1;
+	if (HDF5AttributeSize(file_id, "/DiscData", "DB_Size")==1)
+		H5LTget_attribute_int(file_id, "/DiscData", "DB_Size", &db_size);
+	if (db_size<0)
 	{
 		std::cerr << __func__ << ": Error, can't read database size, abort..." << std::endl;
 		H5Fclose(file_id);
 		return false;
+	}
+
+	// the tables of the database must have one value per material
+	for (const char* table : {"epsR", "kappa", "mueR", "sigma", "density"})
+	{
+		hssize_t qty = HDF5AttributeSize(file_id, "/DiscData", table);
+		if ((qty>=0) && (qty!=db_size))
+		{
+			std::cerr << __func__ << ": Error, \"" << table << "\" has " << qty << " values, DB_Size is " << db_size << ", abort..." << std::endl;
+			H5Fclose(file_id);
+			return false;
+		}
 	}
 
 	m_DB_size = db_size;
@@ -472,7 +485,7 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 	if (H5LTfind_attribute(dataset, "epsR")==1)
 	{
 		m_Disc_epsR = new float[db_size];
-		status = H5LTget_attribute_float(file_id, "/DiscData", "epsR", m_Disc_epsR);
+		H5LTget_attribute_float(file_id, "/DiscData", "epsR", m_Disc_epsR);
 	}
 	else
 	{
@@ -484,7 +497,7 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 	if (H5LTfind_attribute(dataset, "kappa")==1)
 	{
 		m_Disc_kappa = new float[db_size];
-		status = H5LTget_attribute_float(file_id, "/DiscData", "kappa", m_Disc_kappa);
+		H5LTget_attribute_float(file_id, "/DiscData", "kappa", m_Disc_kappa);
 	}
 	else
 	{
@@ -496,7 +509,7 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 	if (H5LTfind_attribute(dataset, "mueR")==1)
 	{
 		m_Disc_mueR = new float[db_size];
-		status = H5LTget_attribute_float(file_id, "/DiscData", "mueR", m_Disc_mueR);
+		H5LTget_attribute_float(file_id, "/DiscData", "mueR", m_Disc_mueR);
 	}
 	else
 	{
@@ -508,7 +521,7 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 	if (H5LTfind_attribute(dataset, "sigma")==1)
 	{
 		m_Disc_sigma = new float[db_size];
-		status = H5LTget_attribute_float(file_id, "/DiscData", "sigma", m_Disc_sigma);
+		H5LTget_attribute_float(file_id, "/DiscData", "sigma", m_Disc_sigma);
 	}
 	else
 	{
@@ -520,7 +533,7 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 	if (H5LTfind_attribute(dataset, "density")==1)
 	{
 		m_Disc_Density = new float[db_size];
-		status = H5LTget_attribute_float(file_id, "/DiscData", "density", m_Disc_Density);
+		H5LTget_attribute_float(file_id, "/DiscData", "density", m_Disc_Density);
 	}
 	else
 	{
