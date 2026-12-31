@@ -100,7 +100,7 @@ bool CSPrimUserDefined::IsInside(const double* Coord, double /*tol*/)
 {
 	if (Coord==NULL) return false;
 
-	int NrPara=clParaSet->GetQtyParameter();
+	int NrPara=static_cast<int>(clParaSet->GetQtyParameter());
 	if (NrPara!=iQtyParameter) return false;
 	double *vars = new double[NrPara+6];
 
@@ -179,7 +179,7 @@ bool CSPrimUserDefined::Update(std::string *ErrStr)
 		return false;
 		break;
 	}
-	iQtyParameter=clParaSet->GetQtyParameter();
+	iQtyParameter=static_cast<int>(clParaSet->GetQtyParameter());
 	if (iQtyParameter>0)
 	{
 		fParameter=std::string(clParaSet->GetParameterString());

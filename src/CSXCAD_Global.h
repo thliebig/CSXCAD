@@ -26,8 +26,12 @@
 #define _CSXCAD_LICENSE_ "LGPL v3"
 
 #if defined(_WIN32)
-	#ifdef BUILD_CSXCAD_LIB
+	// exported classes have members of the standard library, this is fine as long
+	// as the library and its users are built with the same compiler and runtime
+	#ifdef _MSC_VER
 	#pragma warning(disable:4251)
+	#endif
+	#ifdef BUILD_CSXCAD_LIB
 	#define CSXCAD_EXPORT __declspec(dllexport)
 	#else
 	#define CSXCAD_EXPORT __declspec(dllimport)

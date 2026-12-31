@@ -393,7 +393,7 @@ bool ParameterSet::NextSweepPos(int SweepMode)
 	{
 		case 1:
 		{
-			int level=vParameter.size()-1;
+			int level=static_cast<int>(vParameter.size())-1;
 			while (level>=0)
 			{
 				if (vParameter.at(level)->GetSweep())

@@ -693,7 +693,7 @@ bool CSPrimPolyhedronReader::ReadFile()
 	for (size_t n=0;n<mesh.NumPolys();++n)
 	{
 		face f;
-		f.numVertex = mesh.offsets[n+1]-mesh.offsets[n];
+		f.numVertex = static_cast<unsigned int>(mesh.offsets[n+1]-mesh.offsets[n]);
 		f.vertices = new int[f.numVertex];
 		f.valid = false;
 		std::copy(mesh.indices.begin()+mesh.offsets[n], mesh.indices.begin()+mesh.offsets[n+1], f.vertices);

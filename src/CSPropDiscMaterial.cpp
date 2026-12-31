@@ -71,7 +71,7 @@ void* ReadDataSet(std::string filename, std::string d_name, hid_t type_id, int &
 
 	size = 1;
 	for (int n=0;n<rank;++n)
-		size*=dims[n];
+		size*=static_cast<unsigned int>(dims[n]);
 	delete[] dims; dims = NULL;
 
 	void* data;

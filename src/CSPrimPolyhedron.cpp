@@ -451,7 +451,7 @@ void CSPrimPolyhedron::AddFace(std::vector<int> vertices)
 {
 	Invalidate();
 	face f;
-	f.numVertex=vertices.size();
+	f.numVertex=static_cast<unsigned int>(vertices.size());
 	f.vertices=new int[f.numVertex];
 	for (unsigned int n=0;n<f.numVertex;++n)
 		f.vertices[n]=vertices.at(n);

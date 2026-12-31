@@ -51,7 +51,7 @@ public:
 	virtual void AddVertex(double p[3]) {AddVertex(p[0],p[1],p[2]);}
 	virtual void AddVertex(double px, double py, double pz);
 
-	virtual unsigned int GetNumVertices() const {return m_Vertices.size();}
+	virtual unsigned int GetNumVertices() const {return static_cast<unsigned int>(m_Vertices.size());}
 	virtual double* GetVertex(unsigned int n);
 
 	virtual void AddFace(face f);
@@ -60,7 +60,7 @@ public:
 
 	virtual bool BuildTree();
 
-	virtual unsigned int GetNumFaces() const {return m_Faces.size();}
+	virtual unsigned int GetNumFaces() const {return static_cast<unsigned int>(m_Faces.size());}
 	virtual int* GetFace(unsigned int n, unsigned int &numVertices);
 	virtual bool GetFaceValid(unsigned int n) const {return m_Faces.at(n).valid;}
 

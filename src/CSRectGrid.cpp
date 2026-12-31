@@ -208,7 +208,7 @@ double* CSRectGrid::GetLines(int direct, double *array, unsigned int &qty, bool 
 	delete[] array;
 	array = new double[lines.size()];
 	for (size_t i=0;i<lines.size();++i) array[i]=lines.at(i);
-	qty=lines.size();
+	qty=static_cast<unsigned int>(lines.size());
 	return array;
 }
 
@@ -243,14 +243,14 @@ unsigned int CSRectGrid::Snap2LineNumber(int ny, double value, bool &inside) con
 	if (value<lines.at(0))
 		return 0;
 	if (value>lines.at(lines.size()-1))
-		return lines.size()-1;
+		return static_cast<unsigned int>(lines.size()-1);
 	inside = true;
 	for (size_t n=0;n<lines.size()-1;++n)
 	{
 		if (value < 0.5*(lines.at(n)+lines.at(n+1)) )
-			return n;
+			return static_cast<unsigned int>(n);
 	}
-	return lines.size()-1;
+	return static_cast<unsigned int>(lines.size()-1);
 }
 
 int CSRectGrid::GetDimension()

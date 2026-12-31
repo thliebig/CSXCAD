@@ -539,7 +539,7 @@ bool CSTransform::TransformByString(std::string operation, std::string argument,
 
 void CSTransform::TransformByType(TransformType type, std::vector<double> args, bool concatenate)
 {
-	unsigned int numArgs = args.size();
+	size_t numArgs = args.size();
 	double* arguments = new double[numArgs];
 	for (unsigned int n=0;n<args.size();++n)
 		arguments[n] = (double)args.at(n);

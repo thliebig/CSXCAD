@@ -181,6 +181,8 @@ there are unreleased changes. It becomes the next release entry.
 - Building the Python bindings from source needs Cython 3.0 or newer; where
   the distribution ships an older one, install it with `pip install cython`.
   The wheels need no Cython.
+- Windows: including the CSXCAD headers no longer raises MSVC warning C4251
+  (standard library members in exported classes), they disable it.
 
 ## 0.7.0 — 2026-10-09
 

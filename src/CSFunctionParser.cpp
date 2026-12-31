@@ -15,6 +15,9 @@
 *	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+// MSVC calls the POSIX names of the Bessel functions deprecated
+#define _CRT_NONSTDC_NO_DEPRECATE
+
 #include "CSFunctionParser.h"
 #include <math.h>
 #include <iostream>
@@ -29,7 +32,7 @@ double bessel_first_kind_1(const double* p)
 }
 double bessel_first_kind_n(const double* p)
 {
-	int n=p[0];
+	int n=static_cast<int>(p[0]);
 	if (n<0)
 	{
 		std::cerr << "CSFunctionParser::bessel_first_kind_n (jn): first argument must be integer larger than zero! found: " << p[0] << std::endl;
@@ -48,7 +51,7 @@ double bessel_second_kind_1(const double* p)
 }
 double bessel_second_kind_n(const double* p)
 {
-	int n=p[0];
+	int n=static_cast<int>(p[0]);
 	if (n<0)
 	{
 		std::cerr << "CSFunctionParser::bessel_second_kind_n (yn): first argument must be integer larger than zero! found: " << p[0] << std::endl;
