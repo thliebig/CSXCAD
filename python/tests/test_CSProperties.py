@@ -884,6 +884,28 @@ class TestDiscMaterialData(unittest.TestCase):
         np.testing.assert_allclose(pts.min(axis=0), [1, 0, 0])
         np.testing.assert_allclose(pts.max(axis=0), [41, 40, 40])
 
+    def test_voxel_counts_beyond_32_bit_do_not_wrap(self):
+        cases = {
+            # wraps to the 8 cells of the mesh
+            'voxel data': ([3, 3, 3], (2, 2, 2**30 + 2)),
+            # the cells of the mesh wrap to 0
+            'mesh': ([65537, 65537, 2], (0, 1, 1)),
+        }
+        for name, (lines, shape) in cases.items():
+            with self.subTest(name):
+                self._write_hdf5()
+                with h5py.File(self.fn, 'a') as f:
+                    for axis, qty in zip('xyz', lines):
+                        del f['mesh/' + axis]
+                        f['mesh/' + axis] = np.arange(qty, dtype=np.float32)
+                    attrs = dict(f['DiscData'].attrs)
+                    del f['DiscData']
+                    # no voxel is written, the file stays small
+                    ds = f.create_dataset('DiscData', shape=shape,
+                                          dtype=np.uint8, chunks=True)
+                    ds.attrs.update(attrs)
+                self.assertFalse(self.mat.ReadFile())
+
     def test_polydata_model_without_file(self):
         mat = CSPropDiscMaterial(self.csx.GetParameterSet(), filename='does_not_exist.h5')
         pts, quads = mat.GetPolyDataModel()

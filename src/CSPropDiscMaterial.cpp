@@ -20,12 +20,14 @@
 #include <hdf5_hl.h>
 
 #include <algorithm>
+#include <climits>
+#include <cstdint>
 
 #include "ParameterCoord.h"
 #include "CSPropDiscMaterial.h"
 
 namespace {
-void* ReadDataSet(std::string filename, std::string d_name, hid_t type_id, int &rank, unsigned int &size, bool debug=false)
+void* ReadDataSet(std::string filename, std::string d_name, hid_t type_id, int &rank, size_t &size, bool debug=false)
 {
 	herr_t status;
 	H5T_class_t class_id;
@@ -69,9 +71,19 @@ void* ReadDataSet(std::string filename, std::string d_name, hid_t type_id, int &
 		return NULL;
 	}
 
-	size = 1;
+	hsize_t count = 1;
 	for (int n=0;n<rank;++n)
-		size*=static_cast<unsigned int>(dims[n]);
+	{
+		if ((dims[n]>0) && (count > SIZE_MAX/dims[n]))
+		{
+			std::cerr << __func__ << ": Error, dataset \"" << d_name << "\" is too large" << std::endl;
+			delete[] dims;
+			H5Fclose(file_id);
+			return NULL;
+		}
+		count*=dims[n];
+	}
+	size = static_cast<size_t>(count);
 	delete[] dims; dims = NULL;
 
 	void* data;
@@ -105,6 +117,12 @@ void* ReadDataSet(std::string filename, std::string d_name, hid_t type_id, int &
 
 	H5Fclose(file_id);
 	return data;
+}
+
+// index of voxel pos in the voxel data of a mesh with mesh_size lines
+size_t VoxelIndex(const unsigned int pos[3], const unsigned int mesh_size[3])
+{
+	return pos[0] + size_t(mesh_size[0]-1) * (pos[1] + size_t(mesh_size[1]-1)*pos[2]);
 }
 } // namespace
 
@@ -160,7 +178,7 @@ CSPropDiscMaterial::~CSPropDiscMaterial()
 	m_Transform=NULL;
 }
 
-unsigned int CSPropDiscMaterial::GetWeightingPos(const double* inCoords)
+size_t CSPropDiscMaterial::GetWeightingPos(const double* inCoords)
 {
 	double coords[3];
 	TransformCoordSystem(inCoords, coords, coordInputType, CARTESIAN);
@@ -187,15 +205,15 @@ unsigned int CSPropDiscMaterial::GetWeightingPos(const double* inCoords)
 			}
 		}
 	}
-	return pos[0] + pos[1]*(m_Size[0]-1) + pos[2]*(m_Size[0]-1)*(m_Size[1]-1);
+	return VoxelIndex(pos, m_Size);
 }
 
 int CSPropDiscMaterial::GetDBPos(const double* coords)
 {
 	if (m_Disc_Ind==NULL)
 		return -1;
-	unsigned int pos = GetWeightingPos(coords);
-	if (pos==(unsigned int)-1)
+	size_t pos = GetWeightingPos(coords);
+	if (pos==(size_t)-1)
 		return -1;
 	// material with index 0 is assumed to be background material
 	if ((m_DB_Background==false) && (m_Disc_Ind[pos]==0))
@@ -514,10 +532,14 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 	H5Fclose(file_id);
 
 	// read mesh
-	unsigned int size;
+	size_t size;
 	int rank;
-	unsigned int numCells = 1;
+	size_t numCells = 1;
+	size_t numNodes = 1;
 	std::string names[] = {"/mesh/x","/mesh/y","/mesh/z"};
+	// without voxel data m_Size and m_mesh are not used, also if reading fails below
+	delete[] m_Disc_Ind;
+	m_Disc_Ind = NULL;
 	for (int n=0; n<3; ++n)
 	{
 		m_mesh[n] = (float*)ReadDataSet(filename, names[n], H5T_NATIVE_FLOAT, rank, size);
@@ -526,11 +548,17 @@ bool CSPropDiscMaterial::ReadHDF5( std::string filename )
 			std::cerr << __func__ << ": Error, failed to read or invalid mesh, abort..." << std::endl;
 			return false;
 		}
-		m_Size[n]=size;
+		// one direction fits into m_Size, all nodes can still be counted
+		if ((size > UINT_MAX) || (numNodes > SIZE_MAX/size))
+		{
+			std::cerr << __func__ << ": Error, the mesh is too large, abort..." << std::endl;
+			return false;
+		}
+		numNodes*=size;
+		m_Size[n]=static_cast<unsigned int>(size);
 		numCells*=(m_Size[n]-1);
 	}
 
-	delete[] m_Disc_Ind;
 	m_Disc_Ind = (uint8*)ReadDataSet(filename, "/DiscData", H5T_NATIVE_UINT8, rank, size, true);
 
 	if ((m_Disc_Ind==NULL) || (rank!=3) || (size!=numCells))
@@ -558,7 +586,7 @@ void CSPropDiscMaterial::ShowPropertyStatus(std::ostream& stream)
 	stream << "  Density\t: " << Density.GetValueString() << std::endl;
 }
 
-bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vector<int>& quads, bool transform)
+bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vector<unsigned int>& quads, bool transform)
 {
 	points.clear();
 	quads.clear();
@@ -575,12 +603,12 @@ bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vect
 		return false;
 	}
 
-	// point index of each node in the current (0) and next (1) xy-plane, -1 if not created yet
-	std::vector<int> pointIdx[2];
-	pointIdx[0].assign(m_Size[0]*m_Size[1],-1);
-	pointIdx[1].assign(m_Size[0]*m_Size[1],-1);
+	// point index of each node in the current (0) and next (1) xy-plane, UINT_MAX if not created yet
+	std::vector<unsigned int> pointIdx[2];
+	pointIdx[0].assign(size_t(m_Size[0])*m_Size[1],UINT_MAX);
+	pointIdx[1].assign(size_t(m_Size[0])*m_Size[1],UINT_MAX);
 
-	unsigned int mat_idx, mat_idx_down;
+	size_t mat_idx, mat_idx_down;
 	unsigned int mat_up_val, mat_down_val;
 	bool bd, bu;
 	int nP, nPP;
@@ -589,11 +617,11 @@ bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vect
 	// append the point index of node rpos (rpos[2] relative to the plane pos[2]), creating the point if necessary
 	auto addPoint = [&]()
 	{
-		unsigned int mesh_idx = rpos[0] + rpos[1]*m_Size[0];
-		int& idx = pointIdx[rpos[2]][mesh_idx];
-		if (idx<0)
+		size_t mesh_idx = rpos[0] + size_t(rpos[1])*m_Size[0];
+		unsigned int& idx = pointIdx[rpos[2]][mesh_idx];
+		if (idx==UINT_MAX)
 		{
-			idx = (int)(points.size()/3);
+			idx = static_cast<unsigned int>(points.size()/3);
 			points.push_back(m_mesh[0][rpos[0]]);
 			points.push_back(m_mesh[1][rpos[1]]);
 			points.push_back(m_mesh[2][pos[2]+rpos[2]]);
@@ -606,7 +634,7 @@ bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vect
 	for (pos[2]=0;pos[2]<m_Size[2];++pos[2])
 	{ // each xy-plane
 		pointIdx[0].swap(pointIdx[1]);
-		std::fill(pointIdx[1].begin(),pointIdx[1].end(),-1);
+		std::fill(pointIdx[1].begin(),pointIdx[1].end(),UINT_MAX);
 		for (pos[0]=0;pos[0]<m_Size[0];++pos[0])
 			for (pos[1]=0;pos[1]<m_Size[1];++pos[1])
 			{
@@ -629,13 +657,13 @@ bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vect
 					mat_down_val = 0;
 					if (pos[n]<m_Size[n]-1)
 					{
-						mat_idx = pos[0] + pos[1]*(m_Size[0]-1) + pos[2]*(m_Size[0]-1)*(m_Size[1]-1);
+						mat_idx = VoxelIndex(pos, m_Size);
 						mat_up_val = m_Disc_Ind[mat_idx];
 					}
 					if (pos[n]>0)
 					{
 						rpos[n] = pos[n]-1; // set relative pos
-						mat_idx_down  = rpos[0] + rpos[1]*(m_Size[0]-1) + rpos[2]*(m_Size[0]-1)*(m_Size[1]-1);
+						mat_idx_down  = VoxelIndex(rpos, m_Size);
 						rpos[n] = pos[n]; // reset relative pos
 						mat_down_val = m_Disc_Ind[mat_idx_down];
 					}
@@ -669,6 +697,15 @@ bool CSPropDiscMaterial::GetPolyDataModel(std::vector<double>& points, std::vect
 					}
 				}
 			}
+	}
+
+	// with more points than the indices can number, those have wrapped around
+	if (points.size()/3 > UINT_MAX)
+	{
+		std::cerr << __func__ << ": Error, too many points for the surface model" << std::endl;
+		points.clear();
+		quads.clear();
+		return false;
 	}
 
 	if (!transform)

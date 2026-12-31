@@ -3509,7 +3509,7 @@ cdef class CSPropDiscMaterial(CSPropMaterial):
         Both are empty if the file has no valid data.
         """
         cdef vector[double] points
-        cdef vector[int] quads
+        cdef vector[unsigned int] quads
         (<_CSPropDiscMaterial*>self._ptr()).GetPolyDataModel(points, quads)
         pts = np.array(points, dtype=np.float64).reshape(-1, 3)
         return pts, np.array(quads, dtype=np.int64).reshape(-1, 4)

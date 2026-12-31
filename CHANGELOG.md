@@ -165,6 +165,8 @@ there are unreleased changes. It becomes the next release entry.
   `en_US.UTF-8` locale is not installed.
 - Matlab: `AddPolyhedron()` kept only 9 significant digits of the vertices. It
   now keeps 15, as for all other numbers.
+- A discrete material with more than 2^32 voxels could crash or return
+  wrong materials.
 
 ### Build
 

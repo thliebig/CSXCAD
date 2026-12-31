@@ -92,12 +92,12 @@ public:
 	  \param points (x,y,z) of every point, appended in sequence
 	  \param quads four point indices per surface quad, appended in sequence
 	  \param transform true: structure coordinates (scale and transform applied), false: mesh coordinates of the data file
-	  \return false if no valid data is available (both vectors are empty then)
+	  \return false if there is no valid data or the surface has too many points (both vectors are empty then)
 	  */
-	bool GetPolyDataModel(std::vector<double>& points, std::vector<int>& quads, bool transform=true);
+	bool GetPolyDataModel(std::vector<double>& points, std::vector<unsigned int>& quads, bool transform=true);
 
 protected:
-	unsigned int GetWeightingPos(const double* coords);
+	size_t GetWeightingPos(const double* coords);
 	int GetDBPos(const double* coords);
 	virtual void Init();
 
