@@ -142,17 +142,34 @@ bool CSPrimLinPoly::ReadFromXML(TiXmlNode &root)
 	return true;
 }
 
-bool CSPrimLinPoly::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimLinPoly::AddGeometry(CSTriangles& tri, double tol)
 {
 	double len = extrudeLength.GetValue();
 	if (len==0)
-		return CSPrimPolygon::AddTriangles(tri, tol);
+		return CSPrimPolygon::AddGeometry(tri, tol);
 	std::vector<double> u, v;
 	std::vector<std::vector<size_t>> loops;
 	std::vector<size_t> tris;
+	const int dim = PointsDimension();
+	// a single point: extruded, a line
+	if (dim==0)
+	{
+		Ring(u, v);
+		if (u.empty())
+			return false;
+		double p[3];
+		p[m_NormDir] = Elevation.GetValue();
+		p[(m_NormDir+1)%3] = u[0];
+		p[(m_NormDir+2)%3] = v[0];
+		std::vector<double> line(p, p+3);
+		p[m_NormDir] += len;
+		line.insert(line.end(), p, p+3);
+		tri.AddPath(line);
+		return false;
+	}
 	// points on a line: the closed path covers the segment between the two furthest apart, extruded a
 	// wall (a sheet, once, not there and back)
-	bool line = (PointsDimension()==1);
+	bool line = (dim==1);
 	if (line)
 	{
 		size_t i0, i1;

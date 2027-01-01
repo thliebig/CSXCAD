@@ -24,9 +24,9 @@
 
 class CSTransform;
 
-//! The surface of a primitive as triangles while it is built, as CSPrimitives::GetTriangles() hands it
-//! out, and the helpers the primitives build their surfaces with. Internal: this header is not
-//! installed.
+//! The geometry of a primitive while it is built: its surface as triangles, and the lines and points of
+//! its parts without one, as CSPrimitives::GetTriangles(), GetLines() and GetPoints() hand them out, and
+//! the helpers the primitives build it with. Internal: this header is not installed.
 class CSTriangles
 {
 public:
@@ -43,6 +43,14 @@ public:
 	void AddTriangle(unsigned int a, unsigned int b, unsigned int c);
 	//! the quad a, b, c, d (in this order around it) as two triangles
 	void AddQuad(unsigned int a, unsigned int b, unsigned int c, unsigned int d);
+	//! the line along \a points (x, y, z each): a segment between any two consecutive ones which differ,
+	//! a single point if none do
+	void AddPath(const std::vector<double>& points);
+	//! x, y, z of each vertex of the lines, and two indices into these per segment
+	const std::vector<double>& GetLineVertices() const {return m_LineVertices;}
+	const std::vector<unsigned int>& GetLines() const {return m_Lines;}
+	//! x, y, z of each point
+	const std::vector<double>& GetPoints() const {return m_Points;}
 	//! a grid of nu x nv vertices (idx[i*nv+j]) as quads (i,j), (i+1,j), (i+1,j+1), (i,j+1), closed along u
 	//! and/or v if requested
 	void AddGrid(const std::vector<unsigned int>& idx, size_t nu, size_t nv, bool wrap_u=false, bool wrap_v=false);
@@ -88,8 +96,8 @@ public:
 	//! the signed volume of the triangles from \a first_triangle on, which form closed surfaces:
 	//! positive if they face outwards
 	double Volume(size_t first_triangle=0) const;
-	//! apply \a transform (may be NULL) to the vertices from \a first_vertex on; a reflection also
-	//! reverses the triangles from \a first_triangle on, so that solids stay oriented outwards
+	//! apply \a transform (may be NULL) to the lines, the points and the vertices from \a first_vertex on; a
+	//! reflection also reverses the triangles from \a first_triangle on, so that solids stay oriented outwards
 	void Transform(CSTransform* transform, size_t first_vertex=0, size_t first_triangle=0);
 
 	//! number of segments for an arc of \a angle (rad) and \a radius whose chords stay within \a tol
@@ -101,7 +109,8 @@ public:
 	static bool FullTurn(double da);
 
 	// Shapes shared by several primitives, in Cartesian coordinates; tol: the largest distance of a
-	// curved surface from its triangles. Each returns the dimension of what it added (0: nothing).
+	// curved surface from its triangles. Each returns the dimension of the surface or solid it added, 0
+	// for none: a box or cylinder without one is added as a line or a point.
 
 	//! the box from \a start to \a stop: closed if it has an extent along all axes, a rectangle (normal
 	//! along the axis without extent) if along two
@@ -111,10 +120,13 @@ public:
 	//! the sphere around \a centre
 	int AddSphere(const double centre[3], double radius, double tol);
 	//! the cylinder along \a p0 to \a p1, a tube from \a r_in to \a r_out if r_in>0, only its wall (a sheet)
-	//! if r_in==r_out
+	//! if r_in==r_out; its axis as a line if r_out<=0
 	int AddCylinder(const double p0[3], const double p1[3], double r_in, double r_out, double tol);
 
 protected:
 	std::vector<double> m_Vertices;        //!< x, y, z of each vertex
 	std::vector<unsigned int> m_Triangles; //!< three vertex indices per triangle
+	std::vector<double> m_LineVertices;    //!< x, y, z of each vertex of a line
+	std::vector<unsigned int> m_Lines;     //!< two line vertex indices per segment
+	std::vector<double> m_Points;          //!< x, y, z of each point
 };

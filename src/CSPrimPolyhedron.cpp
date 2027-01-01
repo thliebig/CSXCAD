@@ -746,7 +746,7 @@ void CSPrimPolyhedron::ShowPrimitiveStatus(std::ostream& stream)
 	stream << " Closed surface: " << (d_ptr->closed ? "yes" : "no") << ", consistently oriented: " << (d_ptr->oriented ? "yes" : "no") << std::endl;
 }
 
-bool CSPrimPolyhedron::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimPolyhedron::AddGeometry(CSTriangles& tri, double tol)
 {
 	UNUSED(tol);
 	size_t t0 = tri.GetNumTriangles();

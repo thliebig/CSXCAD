@@ -172,7 +172,10 @@ void CSPrimSphere::ShowPrimitiveStatus(std::ostream& stream)
 	stream << "  Radius: " << psRadius.GetValueString() << std::endl;
 }
 
-bool CSPrimSphere::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimSphere::AddGeometry(CSTriangles& tri, double tol)
 {
-	return tri.AddSphere(m_Center.GetCartesianCoords(), psRadius.GetValue(), tol)>0;
+	const double* centre = m_Center.GetCartesianCoords();
+	if (psRadius.GetValue()==0)
+		tri.AddPath({centre[0], centre[1], centre[2]});
+	return tri.AddSphere(centre, psRadius.GetValue(), tol)>0;
 }

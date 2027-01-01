@@ -22,6 +22,7 @@
 #include "stdint.h"
 
 #include "CSPrimPoint.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -83,6 +84,14 @@ void CSPrimPoint::CalcBoundBox()
 	m_Dimension = 0;
 	m_BoundBox_CoordSys = m_MeshType;
 	m_BoundBoxValid = true;
+}
+
+bool CSPrimPoint::AddGeometry(CSTriangles& tri, double tol)
+{
+	UNUSED(tol);
+	const double* p = m_Coords.GetCartesianCoords();
+	tri.AddPath({p[0], p[1], p[2]});
+	return false;
 }
 
 bool CSPrimPoint::IsInside(const double* /*Coord*/, double /*tol*/)

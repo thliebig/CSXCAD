@@ -22,6 +22,7 @@
 #include "stdint.h"
 
 #include "CSPrimCurve.h"
+#include "CSTriangles.h"
 #include "CSProperties.h"
 #include "CSUseful.h"
 
@@ -120,6 +121,19 @@ void CSPrimCurve::CalcBoundBox()
 	}
 	m_Dimension = (points.size()<=1) ? 0 : 1;
 	m_BoundBoxValid = accurate;
+}
+
+bool CSPrimCurve::AddGeometry(CSTriangles& tri, double tol)
+{
+	UNUSED(tol);
+	std::vector<double> line;
+	for (ParameterCoord* point : points)
+	{
+		const double* p = point->GetCartesianCoords();
+		line.insert(line.end(), p, p+3);
+	}
+	tri.AddPath(line);
+	return false;
 }
 
 bool CSPrimCurve::IsInside(const double* /*Coord*/, double /*tol*/)

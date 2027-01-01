@@ -29,7 +29,8 @@ there are unreleased changes. It becomes the next release entry.
 - `GetTriangles()` gives the surface of a primitive as triangles, in C++ and
   Python: closed and oriented outwards for a solid, curved surfaces within a
   given tolerance, the transformation applied. Polygons whose edges touch or
-  cross come out as `IsInside()` counts them.
+  cross come out as `IsInside()` counts them. `GetLines()` and `GetPoints()`
+  give what has no surface, e.g. curves and boxes which are a line or a point.
 - `Metal` and `ConductingSheet` can be marked as seamless: the surface has
   no gaps when it is meshed, a sheet stays open at its rim, a solid is
   closed. `AddMetal(..., seamless=True)` in Python, `'Seamless',1` in Matlab;

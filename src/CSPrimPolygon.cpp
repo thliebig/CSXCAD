@@ -414,10 +414,32 @@ bool CSPrimPolygon::Region(std::vector<double>& u, std::vector<double>& v, std::
 	return CSTriangles::PolygonRegion(u, v, w, loops, tris, PrimTypeName + " (ID: " + std::to_string(uiID) + ")");
 }
 
-bool CSPrimPolygon::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimPolygon::AddGeometry(CSTriangles& tri, double tol)
 {
 	UNUSED(tol);
 	std::vector<double> u, v;
+	const int dim = PointsDimension();
+	if (dim<2)
+	{
+		// points on a line: the segment between the two furthest apart; else a single point
+		Ring(u, v);
+		if (u.empty())
+			return false;
+		size_t i0 = 0, i1 = 0;
+		if (dim==1)
+			LineEnds(u, v, i0, i1);
+		std::vector<double> line;
+		for (size_t i : {i0, i1})
+		{
+			double p[3];
+			p[m_NormDir] = Elevation.GetValue();
+			p[(m_NormDir+1)%3] = u[i];
+			p[(m_NormDir+2)%3] = v[i];
+			line.insert(line.end(), p, p+3);
+		}
+		tri.AddPath(line);
+		return false;
+	}
 	std::vector<std::vector<size_t>> loops;
 	std::vector<size_t> tris;
 	if (!Region(u, v, loops, tris))

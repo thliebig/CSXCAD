@@ -325,7 +325,7 @@ void Subtract(Patch a, const Patch& b, std::vector<Patch>& out)
 }
 }
 
-bool CSPrimMultiBox::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimMultiBox::AddGeometry(CSTriangles& tri, double tol)
 {
 	size_t t0 = tri.GetNumTriangles();
 	bool cyl = (m_MeshType==CYLINDRICAL);
@@ -366,11 +366,9 @@ bool CSPrimMultiBox::AddTriangles(CSTriangles& tri, double tol)
 	{
 		double start[3] = {lo[3*i], lo[3*i+1], lo[3*i+2]}, stop[3] = {hi[3*i], hi[3*i+1], hi[3*i+2]};
 		int f = flat[i];
-		if ((box_dim[i]<2) || (box_dim[i]==3))
+		if (box_dim[i]!=2)
 		{
-			// a line or a point has no surface
-			if (box_dim[i]==3)
-				add(start, stop);
+			add(start, stop);     // a solid, a line or a point
 			continue;
 		}
 		if (dim==3)

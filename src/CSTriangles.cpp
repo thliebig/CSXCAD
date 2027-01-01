@@ -63,6 +63,28 @@ void CSTriangles::AddQuad(unsigned int a, unsigned int b, unsigned int c, unsign
 	AddTriangle(a, c, d);
 }
 
+void CSTriangles::AddPath(const std::vector<double>& points)
+{
+	const size_t n = points.size()/3, none = m_Lines.size();
+	auto add = [&](size_t i) {
+		m_LineVertices.insert(m_LineVertices.end(), &points[3*i], &points[3*i]+3);
+		return (unsigned int)(m_LineVertices.size()/3 - 1);
+	};
+	unsigned int last = 0;
+	for (size_t i=1; i<n; ++i)
+	{
+		if (std::equal(&points[3*i], &points[3*i]+3, &points[3*i-3]))
+			continue;
+		if (m_Lines.size()==none)
+			last = add(i-1);
+		m_Lines.push_back(last);
+		last = add(i);
+		m_Lines.push_back(last);
+	}
+	if ((n>0) && (m_Lines.size()==none))
+		m_Points.insert(m_Points.end(), points.begin(), points.begin()+3);
+}
+
 void CSTriangles::AddGrid(const std::vector<unsigned int>& idx, size_t nu, size_t nv, bool wrap_u, bool wrap_v)
 {
 	if ((nu<2) || (nv<2))
@@ -1046,11 +1068,16 @@ void CSTriangles::Transform(CSTransform* transform, size_t first_vertex, size_t 
 {
 	if (transform==NULL)
 		return;
-	for (size_t i=first_vertex; i<GetNumVertices(); ++i)
-	{
-		double in[3] = {m_Vertices[3*i], m_Vertices[3*i+1], m_Vertices[3*i+2]};
-		transform->Transform(in, &m_Vertices[3*i]);
-	}
+	auto apply = [transform](std::vector<double>& points, size_t first) {
+		for (size_t i=first; i<points.size()/3; ++i)
+		{
+			double in[3] = {points[3*i], points[3*i+1], points[3*i+2]};
+			transform->Transform(in, &points[3*i]);
+		}
+	};
+	apply(m_Vertices, first_vertex);
+	apply(m_LineVertices, 0);
+	apply(m_Points, 0);
 	const double* M = transform->GetMatrix();
 	double det = M[0]*(M[5]*M[10]-M[6]*M[9]) - M[1]*(M[4]*M[10]-M[6]*M[8]) + M[2]*(M[4]*M[9]-M[5]*M[8]);
 	if (det<0)
@@ -1121,6 +1148,7 @@ int CSTriangles::AddBox(const double start[3], const double stop[3])
 		AddQuad(q[0], q[1], q[2], q[3]);     // counter-clockwise in (a, b): the normal along +flat
 		return 2;
 	}
+	AddPath({lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]});
 	return 0;
 }
 
@@ -1138,9 +1166,19 @@ int CSTriangles::AddCylindricalBox(const double start[3], const double stop[3], 
 	}
 	bool dr = r1>r0, dz = z[1]>z[0], has_a = (da>0) && (r1>0);
 	int dim = (dr ? 1 : 0) + (dz ? 1 : 0) + (has_a ? 1 : 0);
-	if (dim<2)
-		return 0;
 	unsigned int na = has_a ? ArcSegments(da, r1, tol) : 1;
+	if (dim<2)
+	{
+		// a line along r, along an arc or along z, or a point
+		std::vector<double> line;
+		for (unsigned int j=0; j<=na; ++j)
+		{
+			const double a = a0 + da*(full ? j%na : j)/na, r = j ? r1 : r0;
+			line.insert(line.end(), {r*cos(a), r*sin(a), z[j ? 1 : 0]});
+		}
+		AddPath(line);
+		return 0;
+	}
 	size_t nalpha = full ? na : na+1;          // vertices along alpha
 	std::vector<double> alpha(nalpha);
 	for (size_t j=0; j<nalpha; ++j)
@@ -1226,6 +1264,8 @@ int CSTriangles::AddCylinder(const double p0[3], const double p1[3], double r_in
 {
 	double ax[3] = {p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]};
 	double len = sqrt(ax[0]*ax[0]+ax[1]*ax[1]+ax[2]*ax[2]);
+	if (r_out<=0)
+		AddPath({p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]});
 	if ((len==0) || (r_out<=0))
 		return 0;
 	double h[3] = {0, 0, 0};

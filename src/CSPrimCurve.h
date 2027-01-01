@@ -51,6 +51,7 @@ public:
 	virtual bool ReadFromXML(TiXmlNode &root);
 
 protected:
+	virtual bool AddGeometry(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	std::vector<ParameterCoord*> points;
 };

@@ -145,7 +145,7 @@ void CSPrimCylindricalShell::ShowPrimitiveStatus(std::ostream& stream)
 	stream << "  Shell width: " << psShellWidth.GetValueString() << std::endl;
 }
 
-bool CSPrimCylindricalShell::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimCylindricalShell::AddGeometry(CSTriangles& tri, double tol)
 {
 	// without a width (dimension 2) only the wall at the radius
 	double r = psRadius.GetValue(), w = (GetDimension()==3) ? psShellWidth.GetValue() : 0;

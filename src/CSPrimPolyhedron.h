@@ -76,7 +76,7 @@ public:
 
 protected:
 	//! \sa CSPrimitives::GetTriangles
-	virtual bool AddTriangles(CSTriangles& tri, double tol);
+	virtual bool AddGeometry(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	//! the points numbered by their coordinates, so that points given twice get the same number; \a count:
 	//! the number of distinct points

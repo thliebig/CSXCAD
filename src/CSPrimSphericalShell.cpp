@@ -139,11 +139,13 @@ void CSPrimSphericalShell::ShowPrimitiveStatus(std::ostream& stream)
 	stream << "  Shell width: " << psShellWidth.GetValueString() << std::endl;
 }
 
-bool CSPrimSphericalShell::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimSphericalShell::AddGeometry(CSTriangles& tri, double tol)
 {
 	const double* centre = m_Center.GetCartesianCoords();
 	// without a width (dimension 2) only the sphere at the radius
 	double r = psRadius.GetValue(), w = (GetDimension()==3) ? psShellWidth.GetValue() : 0;
+	if ((GetDimension()==0) && (r==0))
+		tri.AddPath({centre[0], centre[1], centre[2]});
 	if (tri.AddSphere(centre, r+w/2, tol)==0)
 		return false;
 	size_t ti = tri.GetNumTriangles();

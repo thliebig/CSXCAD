@@ -1,7 +1,8 @@
-"""Tests for CSPrimitives.GetTriangles: the surface of a primitive as triangles.
+"""Tests for CSPrimitives.GetTriangles, GetLines and GetPoints.
 
 A solid gives closed surfaces oriented outwards, its vertices on the true
-surface and within the tolerance of it; a 2D primitive an open surface.
+surface and within the tolerance of it; a 2D primitive an open surface; what
+has no surface comes as lines or points.
 """
 import math
 import unittest
@@ -159,6 +160,66 @@ class Test_Triangles(unittest.TestCase):
         verts, tris = csx.AddMetal('m').AddSphere([1, math.pi/2, 0], 0.5).GetTriangles(TOL)
         np.testing.assert_allclose(verts.mean(0), [0, 1, 0], atol=1e-9)
 
+    def test_lines_and_points(self):
+        m, CYL = self.m, CoordinateSystem.CYLINDRICAL
+        def polar(start, stop):
+            box = m.AddBox(start, stop)
+            box.SetCoordinateSystem(CYL)
+            return box
+        def length(prim):
+            verts, segments = prim.GetLines(TOL)
+            return np.linalg.norm(verts[segments[:, 1]] - verts[segments[:, 0]], axis=1).sum()
+
+        # lines by their length; an arc a little shorter for its chords
+        for prim, expect in ((m.AddBox([1, 2, 0], [1, 2, 3]), 3),
+                             (polar([1, 0.5, 2], [3, 0.5, 2]), 2),
+                             (polar([2, 0, 1], [2, math.pi/2, 1]), math.pi),
+                             (polar([1, 0, 0], [1, 7, 0]), 2*math.pi),
+                             (m.AddCylinder([0, 0, 0], [0, 3, 4], 0), 5),
+                             (m.AddCylindricalShell([0, 0, 0], [0, 0, 2], 0, 0), 2),
+                             (m.AddCurve([[0, 3, 3, 3], [0, 0, 0, 4], [0, 0, 0, 0]]), 7),
+                             (m.AddWire([[0, 1], [0, 0], [0, 0]], 0), 1),
+                             (m.AddPolygon([[0, 3, 1], [0, 4, 4/3]], 'z', 0), 5),
+                             (m.AddLinPoly([[1, 1, 1], [2, 2, 2]], 'x', 0, -2), 2),
+                             (m.AddRotPoly([[1, 1, 1], [2, 2, 2]], 'y', 0, 'z', [0, math.pi]), 2*math.pi),
+                             (m.AddRotPoly([[0, 1], [1, 3]], 'y', 0, 'z', [1, 1]), math.sqrt(5)),
+                             (m.AddRotPoly([[0, 1], [0, 0]], 'y', 0, 'z', [0, 1]), 1)):
+            self.assertLessEqual(length(prim), expect*(1 + 1e-12), prim)
+            self.assertGreater(length(prim), expect*(1 - 1e-2), prim)
+            self.assertIsNone(prim.GetTriangles(TOL), prim)
+            self.assertIsNone(prim.GetPoints(), prim)
+
+        for prim in (m.AddPoint([1, 2, 3]), m.AddBox([1, 2, 3], [1, 2, 3]), m.AddCurve([[1, 1], [2, 2], [3, 3]]),
+                     m.AddCylinder([1, 2, 3], [1, 2, 3], 0), m.AddSphere([1, 2, 3], 0),
+                     m.AddSphericalShell([1, 2, 3], 0, 0), m.AddPolygon([[2, 2], [3, 3]], 'x', 1),
+                     m.AddRotPoly([[3, 3], [math.sqrt(5), math.sqrt(5)]], 'y', 0, 'z', [math.atan2(2, 1)]*2)):
+            np.testing.assert_allclose(prim.GetPoints(), [[1, 2, 3]], atol=1e-12, err_msg=str(prim))
+            self.assertIsNone(prim.GetLines(TOL), prim)
+            self.assertIsNone(prim.GetTriangles(TOL), prim)
+
+        # a multi box gives every box as what it is
+        mb = m.AddMultiBox()
+        mb.AddBox([0, 0, 0], [1, 1, 1])
+        mb.AddBox([2, 0, 0], [2, 0, 5])
+        mb.AddBox([3, 3, 3], [3, 3, 3])
+        self.assertEqual(len(mb.GetTriangles(TOL)[1]), 12)
+        self.assertEqual(mb.GetTriangles(TOL)[0].max(), 1)       # no vertex of the other boxes
+        self.assertAlmostEqual(length(mb), 5)
+        np.testing.assert_allclose(mb.GetPoints(), [[3, 3, 3]])
+
+        # a surface or a solid has neither, also not the axis of a wire with a radius
+        for prim in (m.AddBox([0, 0, 0], [1, 1, 0]), m.AddWire([[0, 1], [0, 0], [0, 0]], 0.1)):
+            self.assertIsNone(prim.GetLines(TOL))
+            self.assertIsNone(prim.GetPoints())
+
+        # the arc within the tolerance of the transformed circle, here 10 times larger
+        arc = polar([1, 0, 0], [1, math.pi, 0])
+        arc.GetTransform().AddTransform('Scale', [10, 10, 10])
+        verts, segments = arc.GetLines(TOL)
+        mid = verts[segments].mean(axis=1)
+        self.assertGreaterEqual(np.linalg.norm(mid, axis=1).min(), 10 - TOL)
+        np.testing.assert_allclose(verts[[0, -1]], [[10, 0, 0], [-10, 0, 0]], atol=1e-12)
+
     def test_nested(self):
         # a body smaller than another one around the same axis, by less than the tolerance, stays inside of
         # its triangles
@@ -200,8 +261,6 @@ class Test_Triangles(unittest.TestCase):
         wall = (np.abs(F(verts[E[:, 0]])) < 1e-9) & (np.abs(F(verts[E[:, 1]])) < 1e-9)
         mid = (verts[E[wall, 0]] + verts[E[wall, 1]])/2
         self.assertLessEqual((np.abs(F(mid))/np.hypot(mid[:, 0]/50, 2*mid[:, 1])).max(), TOL)
-        self.assertIsNone(self.m.AddPoint([0, 0, 0]).GetTriangles(TOL))
-        self.assertIsNone(self.m.AddCurve([[0, 1], [0, 0], [0, 0]]).GetTriangles(TOL))
 
     def test_odd_polygons(self):
         # the polygons of polygon_triangles.py against IsInside(); one marked known must still fail

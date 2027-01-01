@@ -310,7 +310,7 @@ void ClipRing(const std::vector<double>& u, const std::vector<double>& v, double
 }
 }
 
-bool CSPrimRotPoly::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimRotPoly::AddGeometry(CSTriangles& tri, double tol)
 {
 	int a = m_RotAxisDir;
 	if ((a<0) || (a>2) || (a==m_NormDir))
@@ -340,6 +340,36 @@ bool CSPrimRotPoly::AddTriangles(CSTriangles& tri, double tol)
 	ex[0] = ea[1]*ed[2]-ea[2]*ed[1];
 	ex[1] = ea[2]*ed[0]-ea[0]*ed[2];
 	ex[2] = ea[0]*ed[1]-ea[1]*ed[0];
+
+	if (GetDimension()<2)
+	{
+		// no surface: a segment of the profile at the start angle (no angle, or a piece of the axis), or a
+		// single point of it turned about the axis
+		if (ru.empty())
+			return false;
+		size_t i0 = 0, i1 = 0;
+		if (PointsDimension()==1)
+			LineEnds(ru, rv, i0, i1);
+		std::vector<double> line;
+		auto add = [&](size_t i, double t) {
+			for (int m=0;m<3;++m)
+				line.push_back(ru[i]*ea[m] + rv[i]*(cos(t)*ed[m] + sin(t)*ex[m]));
+		};
+		if (i0!=i1)
+		{
+			add(i0, a0);
+			add(i1, a0);
+		}
+		else
+		{
+			unsigned int ns = ((da>0) && (rv[i0]!=0)) ? CSTriangles::ArcSegments(da, std::fabs(rv[i0]), tol) : 0;
+			add(i0, a0);
+			for (unsigned int j=1;j<=ns;++j)
+				add(i0, a0 + da*((full && (j==ns)) ? 0 : j)/ns);
+		}
+		tri.AddPath(line);
+		return false;
+	}
 
 	size_t t0 = tri.GetNumTriangles();
 	// a profile point with v<0 lies on the other side of the axis (as IsInside() has it), where the sweep

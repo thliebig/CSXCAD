@@ -317,7 +317,7 @@ void CSPrimCylinder::ShowPrimitiveStatus(std::ostream& stream)
 	stream << "  Radius: " << psRadius.GetValueString() << std::endl;
 }
 
-bool CSPrimCylinder::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimCylinder::AddGeometry(CSTriangles& tri, double tol)
 {
 	return tri.AddCylinder(m_AxisCoords[0].GetCartesianCoords(), m_AxisCoords[1].GetCartesianCoords(), 0, psRadius.GetValue(), tol)>0;
 }

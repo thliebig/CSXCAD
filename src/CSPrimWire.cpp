@@ -164,11 +164,13 @@ bool CSPrimWire::ReadFromXML(TiXmlNode &root)
 	return true;
 }
 
-bool CSPrimWire::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimWire::AddGeometry(CSTriangles& tri, double tol)
 {
 	double r = wireRadius.GetValue();
 	size_t np = GetNumberOfPoints();
-	if ((r<=0) || (np==0))
+	if (r<=0)
+		return CSPrimCurve::AddGeometry(tri, tol);
+	if (np==0)
 		return false;
 	// a union of a sphere around every point and a cylinder along every segment, cf. IsInside()
 	for (size_t i=0;i<np;++i)

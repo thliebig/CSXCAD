@@ -461,7 +461,7 @@ cdef class CSPrimitives:
             triangles, shape (M, 3), as indices into the vertices. None if
             the primitive has no surface: a point, a curve, a box with fewer
             than two extents, a primitive of zero size, or a user-defined
-            one.
+            one. Lines and points are given by `GetLines` and `GetPoints`.
 
         Examples
         --------
@@ -481,6 +481,72 @@ cdef class CSPrimitives:
         verts = np.array(vertices, dtype=np.float64).reshape(-1, 3)
         tris = np.array(triangles, dtype=np.uint32).reshape(-1, 3)
         return verts, tris
+
+    def GetLines(self, tol: float) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.uint32]] | None:
+        """
+        Get the lines of this primitive as straight segments, with its
+        transformation applied.
+
+        These are the parts without a surface: a curve, a wire or a cylinder
+        without a radius, a box or a polygon which is a line, and such boxes
+        of a multi box. Not the edges of a surface or a solid, and not the
+        axis of a wire or cylinder with a radius.
+
+        Parameters
+        ----------
+        tol : float
+            The largest distance of an arc (a box along alpha, a turned
+            point) from its segments, in drawing units, as for
+            `GetTriangles`. A curve gives straight segments between its
+            points, also in cylindrical coordinates.
+
+        Returns
+        -------
+        tuple of numpy.ndarray, or None
+            The vertices, shape (N, 3), Cartesian, in drawing units, and the
+            segments, shape (M, 2), as indices into the vertices. None if
+            there are none.
+
+        Examples
+        --------
+        >>> from CSXCAD import ContinuousStructure
+        >>> csx = ContinuousStructure()
+        >>> curve = csx.AddMetal('pec').AddCurve([[0, 1, 1], [0, 0, 2], [0, 0, 0]])
+        >>> verts, segments = curve.GetLines(1e-3)
+        >>> print(segments.tolist())
+        [[0, 1], [1, 2]]
+        """
+        cdef vector[double] vertices
+        cdef vector[unsigned int] lines
+        if not self._ptr().GetLines(vertices, lines, tol):
+            return None
+        verts = np.array(vertices, dtype=np.float64).reshape(-1, 3)
+        segments = np.array(lines, dtype=np.uint32).reshape(-1, 2)
+        return verts, segments
+
+    def GetPoints(self) -> npt.NDArray[np.float64] | None:
+        """
+        Get the points of this primitive, with its transformation applied: a
+        point, or a box, curve or other primitive of no size.
+
+        Returns
+        -------
+        numpy.ndarray, or None
+            The points, shape (N, 3), Cartesian, in drawing units. None if
+            there are none.
+
+        Examples
+        --------
+        >>> from CSXCAD import ContinuousStructure
+        >>> csx = ContinuousStructure()
+        >>> point = csx.AddProbe('probe', 0).AddPoint([1, 2, 3])
+        >>> print(point.GetPoints().tolist())
+        [[1.0, 2.0, 3.0]]
+        """
+        cdef vector[double] points
+        if not self._ptr().GetPoints(points):
+            return None
+        return np.array(points, dtype=np.float64).reshape(-1, 3)
 
     def GetPrimitiveUsed(self) -> bool:
         """

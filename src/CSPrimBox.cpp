@@ -173,7 +173,7 @@ void CSPrimBox::ShowPrimitiveStatus(std::ostream& stream)
 	stream << "  Stop : " << m_Coords[1].GetValueString(0) << "," << m_Coords[1].GetValueString(1) << "," << m_Coords[1].GetValueString(2) << std::endl;
 }
 
-bool CSPrimBox::AddTriangles(CSTriangles& tri, double tol)
+bool CSPrimBox::AddGeometry(CSTriangles& tri, double tol)
 {
 	// the coordinates as IsInside() reads them
 	const double* start = m_Coords[0].GetCoords(m_PrimCoordSystem);

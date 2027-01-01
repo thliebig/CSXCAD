@@ -67,7 +67,7 @@ public:
 
 protected:
 	//! \sa CSPrimitives::GetTriangles
-	virtual bool AddTriangles(CSTriangles& tri, double tol);
+	virtual bool AddGeometry(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	//! the dimension of the points: 2 if they span an area, 1 for a line, 0 for a point or none; as
 	//! CSTriangles::PolygonRegion() takes them, points closer than 1e-12 of their size (more far from the

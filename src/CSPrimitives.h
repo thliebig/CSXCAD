@@ -158,8 +158,25 @@ public:
 	  1e-6 of the radius may not be met. Returns false, and appends nothing, if the primitive
 	  has no surface (a point or a curve) or cannot give one (user defined). Updates the primitive first
 	  if a setter invalidated it.
+
+	  What has no surface of its own is given by GetLines() and GetPoints().
 	  */
 	bool GetTriangles(std::vector<double>& vertices, std::vector<unsigned int>& triangles, double tol);
+
+	//! Append the lines of this primitive: x, y, z of each vertex to \a vertices, two indices into all of
+	//! \a vertices for each segment to \a lines. Coordinates and \a tol as for GetTriangles().
+	/*!
+	  These are the parts with an extent along one direction only, which have no surface: a curve, a wire
+	  or a cylinder without a radius, a box or a polygon which is a line, and such boxes of a MultiBox.
+	  Not the edges of a surface or a solid, and not the axis of a wire or cylinder with a radius. A curve
+	  gives straight segments between its points, also in cylindrical coordinates; an arc (a box along
+	  alpha, a turned point) is split within \a tol. Returns false, and appends nothing, if there are none.
+	  */
+	bool GetLines(std::vector<double>& vertices, std::vector<unsigned int>& lines, double tol);
+
+	//! Append the points of this primitive, x, y, z of each to \a points: a point, or a box, curve or other
+	//! primitive of no size. Returns false, and appends nothing, if there are none.
+	bool GetPoints(std::vector<double>& points);
 
 	//! Check whether this primitive was used. (--> IsInside() return true) \sa SetPrimitiveUsed
 	bool GetPrimitiveUsed() {return m_Primtive_Used.load(std::memory_order_relaxed);}
@@ -245,11 +262,11 @@ protected:
 	//! given where a primitive has them), its coordinate system, whether it is accurate and the dimension of
 	//! this primitive from its current values, and store them: the last step of Update(). \sa GetBoundBox
 	virtual void CalcBoundBox();
-	//! The surface of GetTriangles(), appended by a primitive that is up to date, in its own Cartesian
-	//! coordinates: GetTriangles() applies the transformation, and \a tol is the largest distance of a
-	//! curved surface from its triangles in these coordinates. False if it has none; GetTriangles() then
-	//! drops what was appended.
-	virtual bool AddTriangles(CSTriangles& tri, double tol) {UNUSED(tri);UNUSED(tol);return false;}
+	//! The geometry of GetTriangles(), GetLines() and GetPoints(), appended by a primitive that is up to
+	//! date, in its own Cartesian coordinates: the caller applies the transformation, and \a tol is the
+	//! largest distance of a curve or curved surface from its segments or triangles in these coordinates.
+	//! False if it has no surface; GetTriangles() then drops the triangles appended.
+	virtual bool AddGeometry(CSTriangles& tri, double tol) {UNUSED(tri);UNUSED(tol);return false;}
 
 	//! Apply (invers) transformation to the given coordinate in the given coordinate system
 	void TransformCoords(double* Coord, bool invers, CoordinateSystem cs_in) const;

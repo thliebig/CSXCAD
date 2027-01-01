@@ -69,6 +69,8 @@ cdef extern from "CSXCAD/CSPrimitives.h":
             bool IsInside(double* Coord, double tol)
 
             bool GetTriangles(vector[double]& vertices, vector[unsigned int]& triangles, double tol) except +
+            bool GetLines(vector[double]& vertices, vector[unsigned int]& lines, double tol) except +
+            bool GetPoints(vector[double]& points) except +
 
             bool GetPrimitiveUsed()
             void SetPrimitiveUsed(bool val)

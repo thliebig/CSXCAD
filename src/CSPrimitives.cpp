@@ -359,13 +359,39 @@ bool CSPrimitives::GetTriangles(std::vector<double>& vertices, std::vector<unsig
 	tri.Swap(vertices, triangles);
 	size_t v0 = tri.GetNumVertices(), t0 = tri.GetNumTriangles();
 	// built in the primitive's own coordinates, then transformed
-	bool ok = AddTriangles(tri, SurfaceTolerance(m_Transform, tol));
+	bool ok = AddGeometry(tri, SurfaceTolerance(m_Transform, tol));
 	if (ok)
 		tri.Transform(m_Transform, v0, t0);
 	else
 		tri.Truncate(v0, t0);
 	tri.Swap(vertices, triangles);
 	return ok;
+}
+
+bool CSPrimitives::GetLines(std::vector<double>& vertices, std::vector<unsigned int>& lines, double tol)
+{
+	// of a surface or solid only a multi box can have other parts
+	if ((GetDimension()>=2) && (Type!=MULTIBOX))
+		return false;
+	CSTriangles tri;
+	AddGeometry(tri, SurfaceTolerance(m_Transform, tol));
+	tri.Transform(m_Transform);
+	const unsigned int first = (unsigned int)(vertices.size()/3);
+	vertices.insert(vertices.end(), tri.GetLineVertices().begin(), tri.GetLineVertices().end());
+	for (unsigned int i : tri.GetLines())
+		lines.push_back(first+i);
+	return !tri.GetLines().empty();
+}
+
+bool CSPrimitives::GetPoints(std::vector<double>& points)
+{
+	if ((GetDimension()>=2) && (Type!=MULTIBOX))
+		return false;
+	CSTriangles tri;
+	AddGeometry(tri, 0);
+	tri.Transform(m_Transform);
+	points.insert(points.end(), tri.GetPoints().begin(), tri.GetPoints().end());
+	return !tri.GetPoints().empty();
 }
 
 double CSPrimitives::LocalTolerance(double tol) const

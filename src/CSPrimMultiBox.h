@@ -59,7 +59,7 @@ public:
 
 protected:
 	//! \sa CSPrimitives::GetTriangles
-	virtual bool AddTriangles(CSTriangles& tri, double tol);
+	virtual bool AddGeometry(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	std::vector<ParameterScalar*> vCoords;
 };

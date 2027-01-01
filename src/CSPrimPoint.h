@@ -52,6 +52,7 @@ public:
 	virtual void ShowPrimitiveStatus(std::ostream& stream);
 
 protected:
+	virtual bool AddGeometry(CSTriangles& tri, double tol);
 	virtual void CalcBoundBox();
 	//! Vector describing the point: x,y,z
 	ParameterCoord m_Coords;
