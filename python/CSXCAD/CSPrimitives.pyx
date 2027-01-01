@@ -512,8 +512,10 @@ cdef class CSPrimitives:
         >>> from CSXCAD import ContinuousStructure
         >>> csx = ContinuousStructure()
         >>> curve = csx.AddMetal('pec').AddCurve([[0, 1, 1], [0, 0, 2], [0, 0, 0]])
-        >>> verts, segments = curve.GetLines(1e-3)
-        >>> print(segments.tolist())
+        >>> lines = curve.GetLines(1e-3)
+        >>> if lines is not None:
+        ...     verts, segments = lines
+        ...     print(segments.tolist())
         [[0, 1], [1, 2]]
         """
         cdef vector[double] vertices
