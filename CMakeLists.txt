@@ -93,9 +93,12 @@ if(CSXCAD_BUNDLED)
     set(CMAKE_INSTALL_RPATH "\$ORIGIN")
   endif()
   set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+  # a static HDF5 linked in stays private: h5py brings its own, and a library
+  # linking ours and an HDF5 must not get some functions from each
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # a static HDF5 linked in stays private: h5py brings its own
     string(APPEND CMAKE_SHARED_LINKER_FLAGS " -Wl,--exclude-libs,ALL")
+  elseif(APPLE)
+    string(APPEND CMAKE_SHARED_LINKER_FLAGS " -Wl,-unexported_symbol,_H5*")
   endif()
 endif()
 
